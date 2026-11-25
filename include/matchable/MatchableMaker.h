@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <map>
+#include <set>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -113,6 +114,9 @@ namespace matchable
         // keys and values for the whole file, such as a dataset's name; a header keeps them as
         // MATCHABLE_ATTRIBUTE lines
         std::vector<std::pair<std::string, std::string>> attributes;
+        // variants that other files declare, by matchable name, for property values to refer to: a saved
+        // file declares them with MATCHABLE_EXTERN_VARIANTS before its matchables
+        std::map<std::string, std::set<std::string>> extern_variants;
     private:
         load__status::Type load_text(std::string const & text);
         std::string print_matchable_fwd(Matchable const & m);
