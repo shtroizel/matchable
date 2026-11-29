@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <functional>
 #include <map>
 #include <iostream>
 
@@ -11,34 +12,55 @@
 
 namespace matchable
 {
+    namespace
+    {
+        size_t const no_position{(size_t) -1};
+    }
+
+
     void Matchable::add_variant(std::string const & variant_name)
     {
-        if (std::find(variants.begin(), variants.end(), variant_name) == variants.end())
-        {
-            MatchableVariant v;
-            v.variant_name = variant_name;
-            variants.push_back(v);
-        }
+        if (position_of(variant_name) != no_position)
+            return;
+
+        MatchableVariant v;
+        v.variant_name = variant_name;
+        variant_list.push_back(v);
+        index_last_variant();
+    }
+
+
+    void Matchable::add_variant(MatchableVariant const & variant)
+    {
+        if (position_of(variant.variant_name) != no_position)
+            return;
+
+        variant_list.push_back(variant);
+        index_last_variant();
     }
 
 
     void Matchable::del_variant(std::string const & variant_name)
     {
-        auto variant_iter = std::find_if(
-            variants.begin(),
-            variants.end(),
-            [&](auto const & s) { return s.variant_name == variant_name; }
-        );
+        size_t const position = position_of(variant_name);
+        if (position == no_position)
+            return;
 
-        if (variant_iter != variants.end())
-            variants.erase(variant_iter);
+        variant_list.erase(variant_list.begin() + position);
+        reindex();
+    }
+
+
+    std::vector<MatchableVariant> const & Matchable::variants() const
+    {
+        return variant_list;
     }
 
 
     void Matchable::variants_starting_with(std::string const & prefix, std::vector<std::string> & result)
     {
         result.clear();
-        for (auto const & v : variants)
+        for (auto const & v : variant_list)
         {
             if (v.variant_name.size() < prefix.size())
                 continue;
@@ -51,11 +73,7 @@ namespace matchable
 
     bool Matchable::has_variant(std::string const & variant_name)
     {
-        return std::find_if(
-            variants.begin(),
-            variants.end(),
-            [&](auto const & s) { return s.variant_name == variant_name; }
-        ) != variants.end();
+        return position_of(variant_name) != no_position;
     }
 
 
@@ -76,22 +94,22 @@ namespace matchable
         std::string const & value
     )
     {
-        std::vector<MatchableVariant>::iterator iter;
-        set_property_status::Type ret =
-                verify_property_and_variant__and__get_variant_iter(property_name, variant_name, iter);
+        size_t position{0};
+        set_property_status::Type ret = verify_property_and_variant(property_name, variant_name, position);
         if (ret != set_property_status::success::grab())
             return ret;
 
+        auto & properties = variant_list[position].properties;
         auto property_iter = std::find_if(
-            iter->properties.begin(),
-            iter->properties.end(),
+            properties.begin(),
+            properties.end(),
             [&](auto const & s) { return std::get<0>(s) == property_name; }
         );
 
-        if (property_iter != iter->properties.end())
+        if (property_iter != properties.end())
             std::get<1>(*property_iter) = value;
         else
-            iter->properties.push_back(std::make_tuple(property_name, value, std::vector<std::string>{}));
+            properties.push_back(std::make_tuple(property_name, value, std::vector<std::string>{}));
 
         return ret;
     }
@@ -103,22 +121,22 @@ namespace matchable
         std::vector<std::string> const & values
     )
     {
-        std::vector<MatchableVariant>::iterator iter;
-        set_property_status::Type ret =
-                verify_property_and_variant__and__get_variant_iter(property_name, variant_name, iter);
+        size_t position{0};
+        set_property_status::Type ret = verify_property_and_variant(property_name, variant_name, position);
         if (ret != set_property_status::success::grab())
             return ret;
 
+        auto & properties = variant_list[position].properties;
         auto property_iter = std::find_if(
-            iter->properties.begin(),
-            iter->properties.end(),
+            properties.begin(),
+            properties.end(),
             [&](auto const & s) { return std::get<0>(s) == property_name; }
         );
 
-        if (property_iter != iter->properties.end())
+        if (property_iter != properties.end())
             std::get<2>(*property_iter) = values;
         else
-            iter->properties.push_back(std::make_tuple(property_name, "", values));
+            properties.push_back(std::make_tuple(property_name, "", values));
 
         return ret;
     }
@@ -130,19 +148,19 @@ namespace matchable
         std::string & property_value
     )
     {
-        std::vector<MatchableVariant>::iterator iter;
-        set_property_status::Type ret =
-                verify_property_and_variant__and__get_variant_iter(property_name, variant_name, iter);
+        size_t position{0};
+        set_property_status::Type ret = verify_property_and_variant(property_name, variant_name, position);
         if (ret != set_property_status::success::grab())
             return;
 
+        auto const & properties = variant_list[position].properties;
         auto property_iter = std::find_if(
-            iter->properties.begin(),
-            iter->properties.end(),
+            properties.begin(),
+            properties.end(),
             [&](auto const & s) { return std::get<0>(s) == property_name; }
         );
 
-        if (property_iter != iter->properties.end())
+        if (property_iter != properties.end())
             property_value = std::get<1>(*property_iter);
     }
 
@@ -154,31 +172,31 @@ namespace matchable
         std::vector<std::string> & property_values
     )
     {
-        std::vector<MatchableVariant>::iterator iter;
-        set_property_status::Type ret =
-                verify_property_and_variant__and__get_variant_iter(property_name, variant_name, iter);
+        size_t position{0};
+        set_property_status::Type ret = verify_property_and_variant(property_name, variant_name, position);
         if (ret != set_property_status::success::grab())
         {
             std::cout << "verify failed with: " << ret << std::endl;
             return;
         }
 
+        auto const & properties = variant_list[position].properties;
         auto property_iter = std::find_if(
-            iter->properties.begin(),
-            iter->properties.end(),
+            properties.begin(),
+            properties.end(),
             [&](auto const & s) { return std::get<0>(s) == property_name; }
         );
 
-        if (property_iter != iter->properties.end())
+        if (property_iter != properties.end())
             property_values = std::get<2>(*property_iter);
     }
 
 
-    set_property_status::Type Matchable::verify_property_and_variant__and__get_variant_iter(
+    set_property_status::Type Matchable::verify_property_and_variant(
         std::string const & property,
         std::string const & variant,
-        std::vector<MatchableVariant>::iterator & iter
-    )
+        size_t & position
+    ) const
     {
         // verify property exists (has been added by add_property())
         {
@@ -191,15 +209,60 @@ namespace matchable
                 return set_property_status::property_lookup_failed::grab();
         }
 
-        auto variant_iter = std::find(variants.begin(), variants.end(), variant);
-
         // verify add_variant() called for given variant
-        if (variant_iter == variants.end())
+        size_t const found = position_of(variant);
+        if (found == no_position)
             return set_property_status::variant_lookup_failed::grab();
 
-        // only change iter on success
-        iter = variant_iter;
+        // only change position on success
+        position = found;
         return set_property_status::success::grab();
+    }
+
+
+    size_t Matchable::position_of(std::string const & variant_name) const
+    {
+        if (slots.empty())
+            return no_position;
+
+        size_t const mask{slots.size() - 1};
+        for (size_t s = std::hash<std::string>{}(variant_name) & mask; slots[s] != 0; s = (s + 1) & mask)
+            if (variant_list[slots[s] - 1].variant_name == variant_name)
+                return slots[s] - 1;
+
+        return no_position;
+    }
+
+
+    // at least half of the slots stay free, so a probe for a missing name soon reaches a free slot
+    void Matchable::index_last_variant()
+    {
+        if (2 * variant_list.size() > slots.size())
+            reindex();
+        else
+            place(variant_list.size() - 1);
+    }
+
+
+    void Matchable::place(size_t position)
+    {
+        size_t const mask{slots.size() - 1};
+        size_t s = std::hash<std::string>{}(variant_list[position].variant_name) & mask;
+        while (slots[s] != 0)
+            s = (s + 1) & mask;
+        slots[s] = position + 1;
+    }
+
+
+    void Matchable::reindex()
+    {
+        size_t size{16};
+        while (size < 2 * variant_list.size())
+            size *= 2;
+
+        slots.assign(size, 0);
+        for (size_t position = 0; position < variant_list.size(); ++position)
+            place(position);
     }
 
 
@@ -1274,7 +1337,7 @@ load_end:
 
         ret += m.name;
         int variant_count{0};
-        for (auto const & v : m.variants)
+        for (auto const & v : m.variant_list)
         {
             ++variant_count;
             if (variant_count % 17 == 0)
@@ -1295,7 +1358,7 @@ load_end:
     std::string MatchableMaker::print_set_property(Matchable const & m)
     {
         std::string ret;
-        for (auto const & variant : m.variants)
+        for (auto const & variant : m.variant_list)
         {
             for (auto const & [s_name, s_value, s_values] : variant.properties)
             {

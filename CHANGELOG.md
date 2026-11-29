@@ -27,8 +27,14 @@ Each release is tagged vX.Y.Z.
   MATCHABLE_SORTKEY once before the line that declares the type (always mode declares nothing).
   MatchableMaker::includes lists headers a saved file includes after the standard two, such as one
   declaring the key function. load() reads both back
+- MatchableMaker: Matchable::add_variant(MatchableVariant) adds a variant with its values, unless one of
+  that name is there already
 
 ### Changed
+- MatchableMaker: each Matchable keeps an index of its variant names, so add_variant(), has_variant() and
+  every property set and get find a name in constant time instead of searching every variant, and a
+  load of n variants takes linear time instead of quadratic. Matchable::variants is read-only now:
+  variants() returns it, and add_variant() and del_variant() change it
 - By-string order (variants_by_string(), as_by_string_index(), lt_by_string() and, with
   MATCHABLE_OMIT_BY_INDEX, variants() and operator<) compares names as unsigned bytes, std::string's
   order, instead of putting symbols and digits before letters and comparing char values. It is now the

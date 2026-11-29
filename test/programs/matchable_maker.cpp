@@ -206,7 +206,7 @@ int main()
         auto l = loaded.grab("Shape");
         TEST_EQ(ok, l->property_types_and_names == m->property_types_and_names, true);
         TEST_EQ(ok, l->has_variant("square"), true);
-        TEST_EQ(ok, (int) l->variants.size(), 1);
+        TEST_EQ(ok, (int) l->variants().size(), 1);
 
         std::string value;
         l->get_property("square", "sides", value);

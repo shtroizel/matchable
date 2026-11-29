@@ -1,7 +1,9 @@
 #pragma once
 
+#include <cstddef>
 #include <map>
 #include <string>
+#include <tuple>
 #include <vector>
 #include <matchable/matchable.h>
 
@@ -29,7 +31,10 @@ namespace matchable
         friend class MatchableMaker;
     public:
         void add_variant(std::string const & variant_name);
+        // adds the variant with its values, unless a variant of that name is there already
+        void add_variant(MatchableVariant const & variant);
         void del_variant(std::string const & variant_name);
+        std::vector<MatchableVariant> const & variants() const;
         void variants_starting_with(std::string const & prefix, std::vector<std::string> & result);
         bool has_variant(std::string const & variant_name);
         bool add_property(std::string const & property_type, std::string const & property_name);
@@ -54,16 +59,22 @@ namespace matchable
             std::vector<std::string> & property_values
         );
         std::string name;
-        std::vector<MatchableVariant> variants;
         std::vector<std::pair<std::string, std::string>> property_types_and_names;
         // the key function MATCHABLE_SORTKEY names when this is saved, or empty for plain byte order
         std::string sortkey;
     private:
-        set_property_status::Type verify_property_and_variant__and__get_variant_iter(
+        set_property_status::Type verify_property_and_variant(
             std::string const & property,
             std::string const & variant,
-            std::vector<MatchableVariant>::iterator & iter
-        );
+            size_t & position
+        ) const;
+        size_t position_of(std::string const & variant_name) const;
+        void index_last_variant();
+        void place(size_t position);
+        void reindex();
+        std::vector<MatchableVariant> variant_list;
+        // each variant's position in variant_list plus one, at the slot its name hashes to; 0 is free
+        std::vector<size_t> slots;
     };
 
     class MatchableMaker
