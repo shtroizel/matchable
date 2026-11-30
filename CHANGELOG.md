@@ -9,14 +9,8 @@ Each release is tagged vX.Y.Z.
 ## [Unreleased]
 
 ### Added
-- matchable::Variant, a base of every type's variants with as_string(), as_type_name(),
-  as_by_string_index() and as_index()
-- matchable::VariantRef, a reference to a variant of any type, or nil, usable as a property type
-- matchable::Instance<type::variant>, one object per variant and its address. Code split into libraries
-  can define instances in one and declare them in the rest
-- matchable::variant_ref<type::variant>(), a variant's VariantRef: a constant that needs only a
-  declaration of the variant
-- **type**::from_variant(), which turns a VariantRef back into a typed variant, or nil
+- matchable::Variant, a base of every type's variants with as_string(), as_by_string_index() and
+  as_index()
 - Escape codes `_x80_` through `_xff_` for bytes 128 to 255, so a variant name can hold any UTF-8 text,
   for example `caf_xc3__xa9_` for "café"
 - MATCHABLE_SORTKEY(type, key), written before a type is declared, orders its variants by key(name) and
@@ -47,8 +41,8 @@ Each release is tagged vX.Y.Z.
   order, instead of putting symbols and digits before letters and comparing char values. It is now the
   same on every platform; before, names with bytes above 127 sorted differently where char is unsigned.
   Without MATCHABLE_OMIT_BY_INDEX, variants() and operator< keep declaration order
-- Variant destructors are trivial and protected instead of virtual, and variant classes are final, so a
-  referenced Instance needs no destruction at exit. Variants are still destroyed through shared_ptr
+- Variant destructors are trivial and protected instead of virtual, and variant classes are final.
+  Variants are still destroyed through shared_ptr
 
 ### Removed
 - matchable::str_lt_str(). Compare names with std::string's operator< instead
