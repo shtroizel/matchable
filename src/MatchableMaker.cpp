@@ -5,6 +5,7 @@
 #include <functional>
 #include <map>
 #include <iostream>
+#include <string_view>
 
 #include <matchable/matchable.h>
 
@@ -294,6 +295,159 @@ namespace matchable
     }
 
 
+    // the first word of each line a variant doesn't start; esc_matchable is the word matchable, which as a
+    // plain name would hide the namespace
+    MATCHABLE(TextLine, attribute, include, esc_matchable);
+
+    // the first word of each declaration, the indented lines under a matchable line
+    MATCHABLE(TextDeclaration, names, property, sortkey);
+
+
+    namespace
+    {
+        std::string const text_form_start{"# matchable text "};
+        std::string const text_form_line{text_form_start + "1"};
+        constexpr size_t npos{std::string_view::npos};
+
+        // characters written as a backslash and a letter, and those letters
+        std::string_view const lettered{"\t\n\r"};
+        std::string_view const letters{"tnr"};
+
+
+        // escapes tabs, line ends and backslashes, and puts a backslash before each character in extra
+        std::string escaped(std::string const & s, std::string_view extra = "")
+        {
+            std::string ret;
+            ret.reserve(s.size());
+            for (char const ch : s)
+            {
+                size_t const letter = lettered.find(ch);
+                if (letter != npos || ch == '\\' || extra.find(ch) != npos)
+                    ret += '\\';
+                ret += letter == npos ? ch : letters[letter];
+            }
+            return ret;
+        }
+
+
+        // the characters from begin to end, where a backslash keeps the next one and \t, \n and \r stand
+        // for tab and line ends
+        std::string unescaped(std::string const & s, size_t begin, size_t end)
+        {
+            std::string ret;
+            ret.reserve(end - begin);
+            for (size_t i = begin; i < end; ++i)
+            {
+                if (s[i] != '\\')
+                {
+                    ret += s[i];
+                }
+                else if (++i < end)
+                {
+                    size_t const letter = letters.find(s[i]);
+                    ret += letter == npos ? s[i] : lettered[letter];
+                }
+            }
+            return ret;
+        }
+
+
+        // the first of chars from begin, or end
+        size_t find_in(std::string const & s, size_t begin, size_t end, std::string_view chars)
+        {
+            for (size_t i = begin; i < end; ++i)
+                if (chars.find(s[i]) != npos)
+                    return i;
+            return end;
+        }
+
+
+        // the first of stops from begin that no backslash escapes, or end
+        size_t find_unescaped(std::string const & s, size_t begin, size_t end, std::string_view stops)
+        {
+            for (size_t i = begin; i < end; ++i)
+            {
+                if (s[i] == '\\')
+                    ++i;
+                else if (stops.find(s[i]) != npos)
+                    return i;
+            }
+            return end;
+        }
+
+
+        // the last ch from begin that no backslash escapes, or end
+        size_t rfind_unescaped(std::string const & s, size_t begin, size_t end, char ch)
+        {
+            size_t ret{end};
+            for (size_t i = begin; i < end; ++i)
+            {
+                if (s[i] == '\\')
+                    ++i;
+                else if (s[i] == ch)
+                    ret = i;
+            }
+            return ret;
+        }
+
+
+        // the values of a vector, split at the commas no backslash escapes
+        std::vector<std::string> unescaped_values(std::string const & s, size_t begin, size_t end)
+        {
+            std::vector<std::string> ret;
+            for (size_t element = begin;;)
+            {
+                size_t const element_end = find_unescaped(s, element, end, ",");
+                ret.push_back(unescaped(s, element, element_end));
+                if (element_end == end)
+                    return ret;
+                element = element_end + 1;
+            }
+        }
+
+
+        bool starts_with(std::string const & s, size_t begin, size_t end, std::string_view prefix)
+        {
+            return end - begin >= prefix.size() && s.compare(begin, prefix.size(), prefix) == 0;
+        }
+
+
+        // a variant's name starts its line, with a backslash in front where the line would otherwise read
+        // as blank, a comment, a declaration or a TextLine
+        std::string name_field(std::string const & name)
+        {
+            std::string ret = escaped(name);
+            bool const reads_as_other_line = ret.empty() || ret[0] == '#' || ret[0] == ' ' ||
+                    !TextLine::from_string(ret.substr(0, ret.find(' '))).is_nil();
+            if (reads_as_other_line)
+                ret.insert(0, "\\");
+            return ret;
+        }
+
+
+        // s as a C++ string literal; ? takes a backslash too, so no trigraph forms
+        std::string string_literal(std::string const & s)
+        {
+            return "\"" + escaped(s, "\"?") + "\"";
+        }
+
+
+        bool is_string_name(std::string const & name)
+        {
+            return name.compare(0, 4, "esc_") == 0 &&
+                    "esc_" + escapable::escape_all(escapable::unescape_all(name)) == name;
+        }
+
+
+        bool write_all(FILE * f, std::string & text)
+        {
+            bool const written = fwrite(text.data(), 1, text.size(), f) == text.size();
+            text.clear();
+            return written;
+        }
+    }
+
+
     save__status::Type MatchableMaker::save_as(
         std::string const & filename,
         save__content::Flags const & content,
@@ -326,6 +480,11 @@ namespace matchable
                                  "#include <matchable/matchable_fwd.h>\n"};
             for (auto const & header : includes)
                 preamble += "#include <" + header + ">\n";
+            if (!attributes.empty())
+                preamble += "\n";
+            for (auto const & [key, value] : attributes)
+                preamble +=
+                        "MATCHABLE_ATTRIBUTE(" + string_literal(key) + ", " + string_literal(value) + ")\n";
             preamble += "\n\n\n";
             if (fputs(preamble.c_str(), f) == EOF)
                 goto save_io_error;
@@ -485,10 +644,71 @@ save_cleanup:
     }
 
 
+    save__status::Type MatchableMaker::save_as_text(std::string const & filename)
+    {
+        for (auto const & [name, m] : matchables)
+            if (m->names_are_strings)
+                for (auto const & v : m->variant_list)
+                    if (!is_string_name(v.variant_name))
+                        return save__status::name_not_a_string::grab();
+
+        FILE * f = fopen(filename.c_str(), "wb");
+        if (nullptr == f)
+            return save__status::io_error::grab();
+
+        bool written{true};
+        std::string text{text_form_line + "\n"};
+        for (auto const & header : includes)
+            text += "include " + escaped(header) + "\n";
+        for (auto const & [key, value] : attributes)
+            text += "attribute " + escaped(key, " ") + " " + escaped(value) + "\n";
+
+        for (auto const & [name, m] : matchables)
+        {
+            text += "matchable " + escaped(name) + "\n";
+            if (m->names_are_strings)
+                text += "  names strings\n";
+            if (!m->sortkey.empty())
+                text += "  sortkey " + escaped(m->sortkey) + "\n";
+            for (auto const & [type, property] : m->property_types_and_names)
+                text += "  property " + escaped(type) + " " + escaped(property, " ") + "\n";
+
+            for (auto const & v : m->variant_list)
+            {
+                text += name_field(
+                    m->names_are_strings ? escapable::unescape_all(v.variant_name) : v.variant_name
+                );
+                for (auto const & [property, value, values] : v.properties)
+                {
+                    if (!value.empty())
+                        text += "\t" + escaped(property, "=[") + "=" + escaped(value);
+                    if (!values.empty())
+                    {
+                        text += "\t" + escaped(property, "=[") + "[]=";
+                        for (size_t i = 0; i < values.size(); ++i)
+                            text += (i == 0 ? "" : ",") + escaped(values[i], ",");
+                    }
+                }
+                text += "\n";
+
+                if (text.size() >= 1 << 20)
+                    written = write_all(f, text) && written;
+            }
+        }
+        written = write_all(f, text) && written;
+
+        if (fclose(f) == EOF || !written)
+            return save__status::io_error::grab();
+        return save__status::success::grab();
+    }
+
+
     MATCHABLE(
         MatchableKeyword,
         esc_MATCHABLE_FWD,
         esc_MATCHABLE_SORTKEY,
+        esc_MATCHABLE_ATTRIBUTE,
+        esc_MATCHABLE_NAMES_STRINGS,
         esc_MATCHABLE,
         esc_PROPERTYx1_MATCHABLE,
         esc_PROPERTYx2_MATCHABLE,
@@ -551,6 +771,23 @@ save_cleanup:
 
         if (nullptr == f)
             return load__status::io_error::grab();
+
+        {
+            std::string start(text_form_start.size(), '\0');
+            if (fread(start.data(), 1, start.size(), f) == start.size() && start == text_form_start)
+            {
+                std::string text{start};
+                char buffer[1 << 16];
+                for (size_t got; (got = fread(buffer, 1, sizeof buffer, f)) > 0;)
+                    text.append(buffer, got);
+                bool const read_error{ferror(f) != 0};
+                fclose(f);
+                if (read_error)
+                    return load__status::io_error::grab();
+                return load_text(text);
+            }
+            rewind(f);
+        }
 
         load__status::Type ret{load__status::success::grab()};
 
@@ -671,6 +908,35 @@ save_cleanup:
                             return;
                         }
                         grab(args[0])->sortkey = args[1];
+                    }},
+
+                {MatchableKeyword::esc_MATCHABLE_ATTRIBUTE::grab(),
+                    [&](){
+                        auto const is_literal = [](std::string const & arg)
+                            { return arg.size() >= 2 && arg.front() == '"' && arg.back() == '"'; };
+                        if (args.size() != 2 || !is_literal(args[0]) || !is_literal(args[1]))
+                        {
+                            std::cout << "Error loading MATCHABLE_ATTRIBUTE(), expected 2 string literals"
+                                      << std::endl;
+                            ret = load__status::syntax_error::grab();
+                            return;
+                        }
+                        attributes.emplace_back(
+                            unescaped(args[0], 1, args[0].size() - 1),
+                            unescaped(args[1], 1, args[1].size() - 1)
+                        );
+                    }},
+
+                {MatchableKeyword::esc_MATCHABLE_NAMES_STRINGS::grab(),
+                    [&](){
+                        if (args.size() != 1)
+                        {
+                            std::cout << "Error loading MATCHABLE_NAMES_STRINGS(), expected 1 arg (got "
+                                      << args.size() << ")" << std::endl;
+                            ret = load__status::syntax_error::grab();
+                            return;
+                        }
+                        grab(args[0])->names_are_strings = true;
                     }},
 
                 {MatchableKeyword::esc_MATCHABLE::grab(),
@@ -1287,6 +1553,165 @@ load_end:
     }
 
 
+    load__status::Type MatchableMaker::load_text(std::string const & text)
+    {
+        Matchable * m{nullptr};
+        bool variants_started{false};
+        char const * error{nullptr};
+
+        // the line being read runs from begin to end, its first word to the first space, and its value
+        // from after that space
+        size_t begin{0};
+        size_t end{0};
+        size_t value{0};
+
+        auto const read_variant = [&]()
+        {
+            if (nullptr == m)
+            {
+                error = "a variant before any matchable";
+                return;
+            }
+            variants_started = true;
+
+            size_t field_end = find_in(text, begin, end, "\t");
+            std::string name = unescaped(text, begin, field_end);
+            if (m->names_are_strings)
+            {
+                std::string const spelled = name;
+                name = "esc_" + escapable::escape_all(spelled);
+                if (escapable::unescape_all(name) != spelled)
+                {
+                    error = "a string that no variant name gives back";
+                    return;
+                }
+            }
+            m->add_variant(name);
+
+            while (field_end < end)
+            {
+                size_t const field_begin = field_end + 1;
+                field_end = find_in(text, field_begin, end, "\t");
+                size_t const key_end = find_unescaped(text, field_begin, field_end, "=[");
+                bool const is_vector = starts_with(text, key_end, field_end, "[]=");
+                if (!is_vector && !starts_with(text, key_end, field_end, "="))
+                {
+                    error = "a field without = or []=";
+                    return;
+                }
+
+                std::string const property = unescaped(text, field_begin, key_end);
+                size_t const start = key_end + (is_vector ? 3 : 1);
+                auto const status = is_vector ?
+                        m->set_propertyvect(name, property, unescaped_values(text, start, field_end)) :
+                        m->set_property(name, property, unescaped(text, start, field_end));
+                if (status != set_property_status::success::grab())
+                {
+                    error = "a value of a property the matchable doesn't declare";
+                    return;
+                }
+            }
+        };
+
+        TextLine::Type::MatchParam const read_line{
+            {TextLine::attribute::grab(),
+                [&]()
+                {
+                    size_t const key_end = find_unescaped(text, value, end, " ");
+                    if (key_end == end)
+                        error = "an attribute without a space between its key and value";
+                    else
+                        attributes.emplace_back(
+                            unescaped(text, value, key_end),
+                            unescaped(text, key_end + 1, end)
+                        );
+                }},
+            {TextLine::include::grab(),
+                [&]()
+                {
+                    std::string const header = unescaped(text, value, end);
+                    if (std::find(includes.begin(), includes.end(), header) == includes.end())
+                        includes.push_back(header);
+                }},
+            {TextLine::esc_matchable::grab(),
+                [&]()
+                {
+                    m = grab(unescaped(text, value, end));
+                    variants_started = false;
+                }},
+            {TextLine::nil, read_variant},
+        };
+
+        TextDeclaration::Type::MatchParam const read_declaration{
+            {TextDeclaration::names::grab(),
+                [&]()
+                {
+                    if (text.compare(value, end - value, "strings") == 0)
+                        m->names_are_strings = true;
+                    else
+                        error = "names other than strings";
+                }},
+            {TextDeclaration::property::grab(),
+                [&]()
+                {
+                    size_t const space = rfind_unescaped(text, value, end, ' ');
+                    if (space == end)
+                        error = "a property without both a type and a name";
+                    else
+                        m->add_property(unescaped(text, value, space), unescaped(text, space + 1, end));
+                }},
+            {TextDeclaration::sortkey::grab(), [&]() { m->sortkey = unescaped(text, value, end); }},
+            {TextDeclaration::nil,
+                [&]() { error = "a declaration other than names, property or sortkey"; }},
+        };
+
+        int line_number{0};
+        for (size_t next = 0; next < text.size() && nullptr == error;)
+        {
+            begin = next;
+            end = std::min(text.find('\n', begin), text.size());
+            next = end + 1;
+            if (end > begin && text[end - 1] == '\r')
+                --end;
+            ++line_number;
+
+            if (line_number == 1)
+            {
+                if (text.compare(begin, end - begin, text_form_line) != 0)
+                {
+                    std::cout << "Error loading the text form: '" << text.substr(begin, end - begin)
+                              << "' is not '" << text_form_line << "'" << std::endl;
+                    return load__status::unsupported_version::grab();
+                }
+                continue;
+            }
+
+            size_t const at = std::min(text.find_first_not_of(' ', begin), end);
+            if (at == end || text[begin] == '#')
+                continue;
+
+            size_t const word_end = find_in(text, at, end, " ");
+            value = std::min(word_end + 1, end);
+            std::string const word = text.substr(at, word_end - at);
+            if (at == begin)
+                TextLine::from_string(word).match(read_line);
+            else if (nullptr == m)
+                error = "a declaration before any matchable";
+            else if (variants_started)
+                error = "a declaration after the matchable's variants";
+            else
+                TextDeclaration::from_string(word).match(read_declaration);
+        }
+
+        if (nullptr != error)
+        {
+            std::cout << "Error loading the text form, line " << line_number << ": " << error << std::endl;
+            return load__status::syntax_error::grab();
+        }
+        return load__status::success::grab();
+    }
+
+
     std::string MatchableMaker::print_matchable_fwd(Matchable const & m)
     {
         std::string ret{"MATCHABLE_FWD("};
@@ -1310,6 +1735,8 @@ load_end:
                     handled = true;
                     if (!m.sortkey.empty())
                         ret += "MATCHABLE_SORTKEY(" + m.name + ", " + m.sortkey + ")\n";
+                    if (m.names_are_strings)
+                        ret += "MATCHABLE_NAMES_STRINGS(" + m.name + ")\n";
                     if (m.property_types_and_names.size() > 0)
                     {
                         ret += "PROPERTYx";

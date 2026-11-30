@@ -1322,6 +1322,13 @@ namespace matchable
     }
 
 
+// marks that MatchableMaker writes in a header and reads back; they declare nothing.
+// MATCHABLE_ATTRIBUTE(key, value) holds a key and value for the whole file as string literals, and
+// MATCHABLE_NAMES_STRINGS(t) says t's variant names stand for the strings they escape
+#define MATCHABLE_ATTRIBUTE(key, value)
+#define MATCHABLE_NAMES_STRINGS(t)
+
+
 // pt: property type
 //  p: property
 //  t: matchable type to amend

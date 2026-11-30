@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -29,8 +30,8 @@ static std::string name_of(int i)
 
 
 
-// Builds, checks, saves and loads one matchable of many variants. Each step is linear with a word index,
-// and a search through every variant per name makes each one quadratic, minutes instead of under a second
+// Builds, checks, saves and loads one matchable of many variants in both forms. Each step is linear with a
+// word index, and a search through every variant per name makes each one quadratic
 int main()
 {
     test_ok ok;
@@ -58,6 +59,7 @@ int main()
     {
         matchable::MatchableMaker mm;
         matchable::Matchable * m = mm.grab("Word");
+        m->names_are_strings = true;
         m->add_property("int", "count");
         m->add_property("int8_t", "pos");
         std::vector<std::string> const pos{"0", "1", "0"};
@@ -98,10 +100,33 @@ int main()
         if (!ok.ok)
             return;
 
+        std::filesystem::path const text = dir / "saved.txt";
+        TEST_EQ(ok, loaded.save_as_text(text.string()), matchable::save__status::success::grab());
+        std::string const text_text = slurp(text);
+        TEST_EQ(ok, (int) std::count(text_text.begin(), text_text.end(), '\n'), count + 5);
+        matchable::MatchableMaker from_text;
+        TEST_EQ(ok, from_text.load(text.string()), matchable::load__status::success::grab());
+        TEST_EQ(ok, within_limit("text save and load"), true);
+        if (!ok.ok)
+            return;
+
         std::filesystem::path const again = dir / "again.h";
-        TEST_EQ(ok, loaded.save_as(again.string(), content, wrap),
+        TEST_EQ(ok, from_text.save_as(again.string(), content, wrap),
                 matchable::save__status::success::grab());
         TEST_EQ(ok, slurp(again) == slurp(saved), true);
+
+        // without properties, no variant line holds a tab
+        int const plain_count{5 * count};
+        matchable::MatchableMaker plain;
+        matchable::Matchable * p = plain.grab("Plain");
+        for (int i = 0; i < plain_count; ++i)
+            p->add_variant("p" + std::to_string(i));
+        std::filesystem::path const plain_text = dir / "plain.txt";
+        TEST_EQ(ok, plain.save_as_text(plain_text.string()), matchable::save__status::success::grab());
+        matchable::MatchableMaker plain_loaded;
+        TEST_EQ(ok, plain_loaded.load(plain_text.string()), matchable::load__status::success::grab());
+        TEST_EQ(ok, (int) plain_loaded.grab("Plain")->variants().size(), plain_count);
+        TEST_EQ(ok, within_limit("plain text save and load"), true);
     };
     run();
 

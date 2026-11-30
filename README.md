@@ -329,6 +329,53 @@ Example:
 MATCHABLE_FWD(DayOfWeek)
 ```
 
+# MatchableMaker
+MatchableMaker (include/matchable/MatchableMaker.h, libraries matchablemaker_static and
+matchablemaker_shared) holds matchables in memory with their properties, variants and values, and saves
+them as a header that declares them or as text. load() reads either form back, and either form saved in
+the other and back comes back byte for byte.
+
+#### The header form
+save_as(filename, content, mode) writes a header that includes matchable.h, matchable_fwd.h and each of
+MatchableMaker::includes, then the content asked for:
+* matchables: each matchable's declaration, its properties' values and its variants' values
+* generated_matchable: one more matchable, generated_matchable, with a variant per matchable
+
+In wrap mode each matchable is declared, with MATCHABLE_SORTKEY before it when it has a sort key, and
+grows past its first 16 variants with GROW_MATCHABLE. In always mode every matchable only grows, for types
+declared elsewhere. MatchableMaker::attributes are written as MATCHABLE_ATTRIBUTE("key", "value") lines
+and the strings mark as MATCHABLE_NAMES_STRINGS(type); both declare nothing and are there for load().
+load() reads the headers save_as() writes in wrap mode.
+
+#### The text form
+save_as_text() writes UTF-8 text, one item per line, with a tab before each value:
+```
+# matchable text 1
+include word_key.h
+attribute dataset tiny
+matchable Word
+  names strings
+  sortkey word_key
+  property int8_t pos
+  property int count
+gaff sail	pos[]=0,1	count=79
+\#hashtag
+```
+* the first line names the form and its version; later lines that start with # are comments
+* a line's first word, up to its first space, names its kind. include and attribute lines hold the file's
+  includes and MatchableMaker::attributes, the keys and values that describe the whole file
+* a matchable line starts a matchable, and its indented lines declare it: names strings, its sortkey and
+  each property's type and name
+* a line that starts with any other word holds a variant: its name, then `property=value` for a value
+  and `property[]=a,b,c` for a vector of values
+* in a matchable marked names strings, each variant name is the string it escapes, "gaff sail" for
+  esc_gaff_spc_sail
+* a backslash keeps the next character as it is, and \t, \n and \r stand for a tab and line ends. Commas
+  in a vector's values, spaces in an attribute's key and a variant name whose line would read as another
+  kind each take one in front
+
+Example: test/programs/matchable_maker_text.cpp
+
 # Building, Installing and Running Tests
 ```
 scripts/build_and_install.py

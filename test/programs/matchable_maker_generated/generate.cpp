@@ -24,6 +24,12 @@ int main(int argc, char ** argv)
     for (auto const & w : words)
         word->add_variant(w);
 
+    // the attribute and the strings mark declare nothing, so the header compiles with them
+    mm.attributes.push_back({"source", "say \"hi\" ?\?= (a, b)\tand a tab"});
+    auto spelled = mm.grab("Spelled");
+    spelled->names_are_strings = true;
+    spelled->add_variant("esc_gaff_spc_sail");
+
     auto plain = mm.grab("Plain");
     for (auto const & w : {"apple", "Apple", "Banana", "banana"})
         plain->add_variant(w);

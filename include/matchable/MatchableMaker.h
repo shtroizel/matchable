@@ -11,10 +11,18 @@
 
 namespace matchable
 {
-    MATCHABLE(save__status, success, no_content, no_grow_mode, io_error, cyclic_dependencies);
+    MATCHABLE(
+        save__status,
+        success,
+        no_content,
+        no_grow_mode,
+        io_error,
+        cyclic_dependencies,
+        name_not_a_string
+    );
     MATCHABLE(save__content, generated_matchable, matchables);
     MATCHABLE(save__grow_mode, wrap, always);
-    MATCHABLE(load__status, success, io_error, syntax_error);
+    MATCHABLE(load__status, success, io_error, syntax_error, unsupported_version);
     MATCHABLE(set_property_status, success, variant_lookup_failed, property_lookup_failed);
     namespace set_propertyvect_status = set_property_status;
 
@@ -62,6 +70,10 @@ namespace matchable
         std::vector<std::pair<std::string, std::string>> property_types_and_names;
         // the key function MATCHABLE_SORTKEY names when this is saved, or empty for plain byte order
         std::string sortkey;
+        // the text form writes each variant name as the string it escapes, "gaff sail" for
+        // esc_gaff_spc_sail, and reads each string back as that name; a header keeps the mark as
+        // MATCHABLE_NAMES_STRINGS
+        bool names_are_strings{false};
     private:
         set_property_status::Type verify_property_and_variant(
             std::string const & property,
@@ -90,12 +102,19 @@ namespace matchable
             save__content::Flags const & content,
             save__grow_mode::Type mode
         );
+        // one variant per line with its values, after the file's includes and attributes; load() reads
+        // either form
+        save__status::Type save_as_text(std::string const & filename);
         load__status::Type load(std::string const & filename);
         std::map<std::string, Matchable *> matchables;
         // headers a saved file includes after matchable.h and matchable_fwd.h, such as one declaring a
         // sort key function
         std::vector<std::string> includes;
+        // keys and values for the whole file, such as a dataset's name; a header keeps them as
+        // MATCHABLE_ATTRIBUTE lines
+        std::vector<std::pair<std::string, std::string>> attributes;
     private:
+        load__status::Type load_text(std::string const & text);
         std::string print_matchable_fwd(Matchable const & m);
         std::string print_matchable(Matchable const & m, save__grow_mode::Type mode);
         std::string print_set_property(Matchable const & m);

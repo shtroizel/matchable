@@ -136,6 +136,7 @@ if(NOT LIB_ONLY)
     if(SANITIZE)
         target_compile_definitions(matchable_maker_scale PRIVATE MATCHABLE_TEST_SANITIZED)
     endif()
+    add_matchable_test(matchable_maker_text matchablemaker_static)
     # MatchableMaker saves a header during the build, which matchable_maker_generated compiles and checks
     add_executable(matchable_maker_generate test/programs/matchable_maker_generated/generate.cpp)
     target_include_directories(matchable_maker_generate PRIVATE include)
