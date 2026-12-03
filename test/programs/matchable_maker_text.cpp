@@ -300,9 +300,75 @@ int main()
     }
 
     {
+        // a text that is empty leaves no space behind it, so an attribute without a value is its key
+        // alone
+        matchable::MatchableMaker mm;
+        mm.includes.push_back("");
+        mm.attributes.push_back({"license", ""});
+        mm.attributes.push_back({"note", " "});
+        mm.grab("");
+        std::string const expected{
+            "# matchable text 1\n"
+            "include\n"
+            "attribute license\n"
+            "attribute note \\s\n"
+            "matchable\n"
+        };
+        std::filesystem::path const path = dir / "empty.txt";
+        TEST_EQ(ok, mm.save_as_text(path.string()), saved);
+        TEST_EQ(ok, slurp(path), expected);
+
+        matchable::MatchableMaker back;
+        TEST_EQ(ok, back.load(path.string()), loaded);
+        TEST_EQ(ok, back.includes == mm.includes, true);
+        TEST_EQ(ok, back.attributes == mm.attributes, true);
+        TEST_EQ(ok, (int) back.matchables.size(), 1);
+        TEST_EQ(ok, (int) back.matchables.count(""), 1);
+        std::filesystem::path const again = dir / "empty_again.txt";
+        TEST_EQ(ok, back.save_as_text(again.string()), saved);
+        TEST_EQ(ok, slurp(again), expected);
+    }
+
+    {
+        // more spaces read as one between an attribute's key and its value and between a property's
+        // type and its name, so none of the three can be empty
+        auto const empty_name = matchable::save__status::empty_name::grab();
+        std::filesystem::path const path = dir / "empty_name.txt";
+
+        matchable::MatchableMaker no_key;
+        no_key.attributes.push_back({"dataset", "tiny"});
+        no_key.attributes.push_back({"", "value"});
+        TEST_EQ(ok, no_key.save_as_text(path.string()), empty_name);
+
+        matchable::MatchableMaker no_type;
+        no_type.grab("A")->add_property("int", "n");
+        no_type.grab("A")->add_property("", "m");
+        TEST_EQ(ok, no_type.save_as_text(path.string()), empty_name);
+
+        matchable::MatchableMaker no_name;
+        no_name.grab("A")->add_property("int", "n");
+        no_name.grab("B")->add_property("unsigned int", "");
+        TEST_EQ(ok, no_name.save_as_text(path.string()), empty_name);
+        TEST_EQ(ok, std::filesystem::exists(path), false);
+
+        no_name.grab("B")->property_types_and_names.back().second = "m";
+        TEST_EQ(ok, no_name.save_as_text(path.string()), saved);
+    }
+
+    {
         std::filesystem::path const path = dir / "hand_written.txt";
         spit(path, "# matchable text 1  \r\n# a comment\r\n\r\nattribute made by hand   \r\n"
-                   "matchable A \r\n  names strings\r\n  property int n\r\n  property int m  \r\n"
+                   "attribute   source     Moby  Project\r\n"
+                   "attribute two\\ words    gap\r\n"
+                   "attribute end\\    gap\r\n"
+                   "attribute draft\r\n"
+                   "attribute  solo  \r\n"
+                   "include   word_key.h\r\n"
+                   "matchable   A \r\n    names   strings\r\n  sortkey    word_key\r\n"
+                   "  property   int    n\r\n  property int m  \r\n"
+                   "  property unsigned int     seats\r\n"
+                   "  property a\\   b\r\n"
+                   "  property std::map<int,  int>  c\r\n"
                    "  \r\nx  n=1\r\n"
                    "wide        n=2     m=3\r\n"
                    "trailing  n=4    \r\n"
@@ -313,6 +379,18 @@ int main()
                    "z\\  n=8  m=\\s9\\ \r\n");
         matchable::MatchableMaker mm;
         TEST_EQ(ok, mm.load(path.string()), loaded);
+        std::vector<std::pair<std::string, std::string>> const attributes{
+            {"made", "by hand"}, {"source", "Moby  Project"}, {"two words", "gap"}, {"end ", "gap"},
+            {"draft", ""}, {"solo", ""}
+        };
+        TEST_EQ(ok, mm.attributes == attributes, true);
+        TEST_EQ(ok, mm.includes == std::vector<std::string>{"word_key.h"}, true);
+        TEST_EQ(ok, (int) mm.matchables.size(), 1);
+        TEST_EQ(ok, mm.grab("A")->sortkey, std::string{"word_key"});
+        std::vector<std::pair<std::string, std::string>> const properties{
+            {"int", "n"}, {"int", "m"}, {"unsigned int", "seats"}, {"a ", "b"}, {"std::map<int,  int>", "c"}
+        };
+        TEST_EQ(ok, mm.grab("A")->property_types_and_names == properties, true);
         std::string value;
         mm.grab("A")->get_property("esc_x", "n", value);
         TEST_EQ(ok, value, std::string{"1"});
@@ -323,11 +401,21 @@ int main()
         TEST_EQ(ok, mm.save_as_text(again.string()), saved);
         std::string const expected{
             "# matchable text 1\n"
+            "include word_key.h\n"
             "attribute made by hand\n"
+            "attribute source Moby \\sProject\n"
+            "attribute two\\ words gap\n"
+            "attribute end\\s gap\n"
+            "attribute draft\n"
+            "attribute solo\n"
             "matchable A\n"
             "  names strings\n"
+            "  sortkey word_key\n"
             "  property int n\n"
             "  property int m\n"
+            "  property unsigned int seats\n"
+            "  property a\\s b\n"
+            "  property std::map<int, \\sint> c\n"
             "x  n=1\n"
             "wide  n=2  m=3\n"
             "trailing  n=4\n"
@@ -366,7 +454,14 @@ int main()
         TEST_EQ(ok, load_of(start + "matchable A\n  shade red\n"), syntax_error);
         TEST_EQ(ok, load_of(start + "matchable A\n  names words\n"), syntax_error);
         TEST_EQ(ok, load_of(start + "matchable A\n  names strings\na_spc_b\n"), syntax_error);
-        TEST_EQ(ok, load_of(start + "attribute draft\n"), syntax_error);
+        TEST_EQ(ok, load_of(start + "attribute\n"), syntax_error);
+        TEST_EQ(ok, load_of(start + "attribute   \n"), syntax_error);
+        TEST_EQ(ok, load_of(start + "attribute \\\n"), syntax_error);
+        TEST_EQ(ok, load_of(start + "matchable A\n  property\n"), syntax_error);
+        TEST_EQ(ok, load_of(start + "matchable A\n  property  n\n"), syntax_error);
+        TEST_EQ(ok, load_of(start + "matchable A\n  property int \\\n"), syntax_error);
+        TEST_EQ(ok, load_of(start + "matchable A\n  property a\\ b\n"), syntax_error);
+        TEST_EQ(ok, load_of(start + "matchable A\n  property a\\ b c\n"), loaded);
         TEST_EQ(ok, load_of("MATCHABLE_ATTRIBUTE(dataset, \"tiny\")\n"), syntax_error);
         TEST_EQ(ok, load_of("MATCHABLE_NAMES_STRINGS(A, B)\n"), syntax_error);
         TEST_EQ(ok, load_of(start + "matchable A\n  property int n\nx  n[]=1  n=2\n"), loaded);

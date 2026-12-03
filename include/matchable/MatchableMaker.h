@@ -18,7 +18,8 @@ namespace matchable
         no_grow_mode,
         io_error,
         cyclic_dependencies,
-        name_not_a_string
+        name_not_a_string,
+        empty_name
     );
     MATCHABLE(save__content, generated_matchable, matchables);
     MATCHABLE(save__grow_mode, wrap, always);

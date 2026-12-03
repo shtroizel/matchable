@@ -25,11 +25,13 @@ Each release is tagged vX.Y.Z.
   that name is there already
 - MatchableMaker: a text form, one variant per line with its values, each after two spaces. \s stands for
   a space at an edge or after another space, so the text holds no tab and no line ends in a space, and
-  load() stops at a plain space at the edge of a value, which only an edit by hand leaves there.
+  load() stops at a plain space at the edge of a value, which only an edit by hand leaves there. The
+  lines above the variants hold one space between their parts, and more spaces there read as that one.
   save_as_text() writes it, and load() reads either form. MatchableMaker::attributes holds keys and
   values for the whole file, and Matchable::names_are_strings writes each variant name as the string it
   escapes, "gaff sail" for esc_gaff_spc_sail. Either form saved in the other and back comes back byte
-  for byte. New statuses: save__status::name_not_a_string and load__status::unsupported_version
+  for byte. New statuses: save__status::name_not_a_string, save__status::empty_name (an attribute's key
+  or a property's type or name is empty) and load__status::unsupported_version
 - MATCHABLE_ATTRIBUTE(key, value) and MATCHABLE_NAMES_STRINGS(type), which declare nothing: save_as()
   writes them for MatchableMaker::attributes and Matchable::names_are_strings, and load() reads them back
 

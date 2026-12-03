@@ -395,6 +395,13 @@ namespace matchable
         }
 
 
+        // the first character from begin that is no space, or end
+        size_t find_non_space(std::string const & s, size_t begin, size_t end)
+        {
+            return std::min(s.find_first_not_of(' ', begin), end);
+        }
+
+
         // the first of stops from begin that no backslash escapes, or end
         size_t find_unescaped(std::string const & s, size_t begin, size_t end, std::string_view stops)
         {
@@ -409,16 +416,23 @@ namespace matchable
         }
 
 
-        // the last ch from begin that no backslash escapes, or end
-        size_t rfind_unescaped(std::string const & s, size_t begin, size_t end, char ch)
+        // where the last run of spaces that no backslash escapes starts and where it ends, from begin, or
+        // end for both
+        std::pair<size_t, size_t> last_spaces(std::string const & s, size_t begin, size_t end)
         {
-            size_t ret{end};
+            std::pair<size_t, size_t> ret{end, end};
             for (size_t i = begin; i < end; ++i)
             {
                 if (s[i] == '\\')
+                {
                     ++i;
-                else if (s[i] == ch)
-                    ret = i;
+                }
+                else if (s[i] == ' ')
+                {
+                    if (ret.second != i)
+                        ret.first = i;
+                    ret.second = i + 1;
+                }
             }
             return ret;
         }
@@ -486,6 +500,13 @@ namespace matchable
             if (reads_as_other_line)
                 ret.insert(0, "\\");
             return ret;
+        }
+
+
+        // a space and s, or nothing for an empty s, so that no line ends in a space
+        std::string spaced(std::string const & s)
+        {
+            return s.empty() ? s : " " + s;
         }
 
 
@@ -710,11 +731,19 @@ save_cleanup:
 
     save__status::Type MatchableMaker::save_as_text(std::string const & filename)
     {
+        for (auto const & [key, value] : attributes)
+            if (key.empty())
+                return save__status::empty_name::grab();
         for (auto const & [name, m] : matchables)
+        {
+            for (auto const & [type, property] : m->property_types_and_names)
+                if (type.empty() || property.empty())
+                    return save__status::empty_name::grab();
             if (m->names_are_strings)
                 for (auto const & v : m->variant_list)
                     if (!is_string_name(v.variant_name))
                         return save__status::name_not_a_string::grab();
+        }
 
         FILE * f = fopen(filename.c_str(), "wb");
         if (nullptr == f)
@@ -723,13 +752,13 @@ save_cleanup:
         bool written{true};
         std::string text{text_form_line + "\n"};
         for (auto const & header : includes)
-            text += "include " + text_escaped(header) + "\n";
+            text += "include" + spaced(text_escaped(header)) + "\n";
         for (auto const & [key, value] : attributes)
-            text += "attribute " + text_escaped(key, " ") + " " + text_escaped(value) + "\n";
+            text += "attribute " + text_escaped(key, " ") + spaced(text_escaped(value)) + "\n";
 
         for (auto const & [name, m] : matchables)
         {
-            text += "matchable " + text_escaped(name) + "\n";
+            text += "matchable" + spaced(text_escaped(name)) + "\n";
             if (m->names_are_strings)
                 text += "  names strings\n";
             if (!m->sortkey.empty())
@@ -1624,7 +1653,7 @@ load_end:
         char const * error{nullptr};
 
         // the line being read runs from begin to end, without the spaces it ends with, its first word to
-        // the first space, and its value from after that space
+        // the first space, and its value from after the spaces that follow the word
         size_t begin{0};
         size_t end{0};
         size_t value{0};
@@ -1692,13 +1721,12 @@ load_end:
                 [&]()
                 {
                     size_t const key_end = find_unescaped(text, value, end, " ");
-                    if (key_end == end)
-                        error = "an attribute without a space between its key and value";
+                    size_t const gap_end = find_non_space(text, key_end, end);
+                    std::string const key = unescaped(text, value, key_end);
+                    if (key.empty())
+                        error = "an attribute without a key";
                     else
-                        attributes.emplace_back(
-                            unescaped(text, value, key_end),
-                            unescaped(text, key_end + 1, end)
-                        );
+                        attributes.emplace_back(key, unescaped(text, gap_end, end));
                 }},
             {TextLine::include::grab(),
                 [&]()
@@ -1728,11 +1756,12 @@ load_end:
             {TextDeclaration::property::grab(),
                 [&]()
                 {
-                    size_t const space = rfind_unescaped(text, value, end, ' ');
-                    if (space == end)
+                    auto const [type_end, name_begin] = last_spaces(text, value, end);
+                    std::string const name = unescaped(text, name_begin, end);
+                    if (name.empty())
                         error = "a property without both a type and a name";
                     else
-                        m->add_property(unescaped(text, value, space), unescaped(text, space + 1, end));
+                        m->add_property(unescaped(text, value, type_end), name);
                 }},
             {TextDeclaration::sortkey::grab(), [&]() { m->sortkey = unescaped(text, value, end); }},
             {TextDeclaration::nil,
@@ -1762,12 +1791,12 @@ load_end:
                 continue;
             }
 
-            size_t const at = std::min(text.find_first_not_of(' ', begin), end);
+            size_t const at = find_non_space(text, begin, end);
             if (at == end || text[begin] == '#')
                 continue;
 
             size_t const word_end = find_in(text, at, end, " ");
-            value = std::min(word_end + 1, end);
+            value = find_non_space(text, word_end, end);
             std::string const word = text.substr(at, word_end - at);
             if (at == begin)
                 TextLine::from_string(word).match(read_line);
