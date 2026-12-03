@@ -469,6 +469,18 @@ int main()
         TEST_EQ(ok, load_of(start + "matchable A\n  property int n\nx\tn=1\n"), syntax_error);
         TEST_EQ(ok, load_of(start + "matchable A\n  property int n\nx  n=1\t\n"), syntax_error);
         TEST_EQ(ok, load_of(start + "matchable A\nx\ty\n"), syntax_error);
+
+        // a tab stops the load on any line, the first and a comment too: save_as_text() writes \t
+        TEST_EQ(ok, load_of("# matchable text 1\t\nmatchable A\n"), syntax_error);
+        TEST_EQ(ok, load_of(start + "# a\tcomment\nmatchable A\n"), syntax_error);
+        TEST_EQ(ok, load_of(start + "matchable A\nx\n#\t\n"), syntax_error);
+        TEST_EQ(ok, load_of(start + "attribute key a\tb\n"), syntax_error);
+        TEST_EQ(ok, load_of(start + "attribute key\t\n"), syntax_error);
+        TEST_EQ(ok, load_of(start + "include a\tb\n"), syntax_error);
+        TEST_EQ(ok, load_of(start + "matchable A\n  sortkey a\tb\n"), syntax_error);
+        TEST_EQ(ok, load_of(start + "matchable A\n  property std::map<int,\tint> n\n"), syntax_error);
+        TEST_EQ(ok, load_of(start + "matchable A\n  \t\nx\n"), syntax_error);
+        TEST_EQ(ok, load_of(start + "# a\\tcomment\nattribute key a\\tb\nmatchable A\n"), loaded);
         TEST_EQ(ok, load_of(start + "matchable A\n  property int n\nx  n=1  y\n"), syntax_error);
         TEST_EQ(ok, load_of(start + "matchable A\nx\n  property int n\n"), syntax_error);
         TEST_EQ(ok, load_of(start + "matchable A\n  property int\n"), syntax_error);

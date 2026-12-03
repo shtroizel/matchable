@@ -1686,11 +1686,6 @@ load_end:
                 return;
             }
             variants_started = true;
-            if (find_in(text, begin, end, "\t") != end)
-            {
-                error = "a tab, which the text form writes as \\t";
-                return;
-            }
 
             size_t field_end = find_gap(text, begin, end);
             std::string name = unescaped(text, begin, field_end);
@@ -1800,6 +1795,11 @@ load_end:
                 --end;
             ++line_number;
 
+            if (find_in(text, begin, end, "\t") != end)
+            {
+                error = "a tab, which the text form writes as \\t";
+                continue;
+            }
             if (line_number == 1)
             {
                 if (text.compare(begin, end - begin, text_form_line) != 0)

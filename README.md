@@ -365,8 +365,9 @@ gaff sail  pos[]=0,1  count=79
   another, and \t for every tab. Its lines hold only single spaces besides the two before each value and
   a declaration's indent, and end in a character that is no space, so an editor that turns tabs into
   spaces or drops the spaces at line ends leaves the file as it is. load() passes over the spaces a line
-  ends with. It stops, naming the line, at a tab in a variant's line and at a plain space at the edge of a
-  value, as in `count= 79` or `pos[]=0, 1`: write \s for a space that belongs there
+  ends with. It stops, naming the line, at a tab on any line of the file, a comment's too, and at a
+  plain space at the edge of a value, as in `count= 79` or `pos[]=0, 1`: write \t for a tab and \s for a
+  space that belongs there
 
 Example: test/programs/matchable_maker_text.cpp
 
