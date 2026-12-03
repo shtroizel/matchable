@@ -330,29 +330,50 @@ int main()
     }
 
     {
-        // more spaces read as one between an attribute's key and its value and between a property's
-        // type and its name, so none of the three can be empty
+        // an attribute's key and a property's type and name can't be empty in either form: in the text
+        // more spaces read as one, and a header that declares such a property doesn't compile
         auto const empty_name = matchable::save__status::empty_name::grab();
+        auto const always = matchable::save__grow_mode::always::grab();
+        matchable::save__content::Flags const generated{
+            matchable::save__content::generated_matchable::grab()
+        };
         std::filesystem::path const path = dir / "empty_name.txt";
+        std::filesystem::path const header = dir / "empty_name.h";
 
         matchable::MatchableMaker no_key;
         no_key.attributes.push_back({"dataset", "tiny"});
         no_key.attributes.push_back({"", "value"});
         TEST_EQ(ok, no_key.save_as_text(path.string()), empty_name);
+        TEST_EQ(ok, no_key.save_as(header.string(), content, wrap), empty_name);
 
         matchable::MatchableMaker no_type;
         no_type.grab("A")->add_property("int", "n");
         no_type.grab("A")->add_property("", "m");
         TEST_EQ(ok, no_type.save_as_text(path.string()), empty_name);
+        TEST_EQ(ok, no_type.save_as(header.string(), content, wrap), empty_name);
+        TEST_EQ(ok, no_type.save_as(header.string(), generated, always), empty_name);
 
         matchable::MatchableMaker no_name;
+        no_name.attributes.push_back({"license", ""});
         no_name.grab("A")->add_property("int", "n");
         no_name.grab("B")->add_property("unsigned int", "");
         TEST_EQ(ok, no_name.save_as_text(path.string()), empty_name);
+        TEST_EQ(ok, no_name.save_as(header.string(), content, wrap), empty_name);
         TEST_EQ(ok, std::filesystem::exists(path), false);
+        TEST_EQ(ok, std::filesystem::exists(header), false);
 
+        // with the name given both forms save, the attribute's empty value with them, and load back
         no_name.grab("B")->property_types_and_names.back().second = "m";
         TEST_EQ(ok, no_name.save_as_text(path.string()), saved);
+        TEST_EQ(ok, no_name.save_as(header.string(), content, wrap), saved);
+        for (auto const & file : {path, header})
+        {
+            matchable::MatchableMaker back;
+            TEST_EQ(ok, back.load(file.string()), loaded);
+            TEST_EQ(ok, back.attributes == no_name.attributes, true);
+            TEST_EQ(ok, back.grab("B")->property_types_and_names ==
+                        no_name.grab("B")->property_types_and_names, true);
+        }
     }
 
     {
@@ -464,6 +485,16 @@ int main()
         TEST_EQ(ok, load_of(start + "matchable A\n  property a\\ b c\n"), loaded);
         TEST_EQ(ok, load_of("MATCHABLE_ATTRIBUTE(dataset, \"tiny\")\n"), syntax_error);
         TEST_EQ(ok, load_of("MATCHABLE_NAMES_STRINGS(A, B)\n"), syntax_error);
+
+        // a header that spells an empty key, type or name
+        TEST_EQ(ok, load_of("MATCHABLE_ATTRIBUTE(\"key\", \"\")\nPROPERTYx1_MATCHABLE(int, n, A)\n"),
+                loaded);
+        TEST_EQ(ok, load_of("MATCHABLE_ATTRIBUTE(\"key\", \"v\")\nMATCHABLE_ATTRIBUTE(\"\", \"v\")\n"),
+                syntax_error);
+        TEST_EQ(ok, load_of("PROPERTYx1_MATCHABLE(, n, A)\n"), syntax_error);
+        TEST_EQ(ok, load_of("PROPERTYx1_MATCHABLE(int, , A)\n"), syntax_error);
+        TEST_EQ(ok, load_of("PROPERTYx1_MATCHABLE(int, n, A)\nPROPERTYx2_MATCHABLE(int, n, int, , B, x)\n"),
+                syntax_error);
         TEST_EQ(ok, load_of(start + "matchable A\n  property int n\nx  n[]=1  n=2\n"), loaded);
 
         // a plain space at the edge of a value comes from no save_as_text(), which writes \s there

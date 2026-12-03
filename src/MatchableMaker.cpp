@@ -517,6 +517,24 @@ namespace matchable
         }
 
 
+        // whether an attribute's key or a property's type or name is empty: none of them means anything,
+        // the text form can't write one, and a header that declares such a property doesn't compile
+        bool has_empty_name(
+            std::vector<std::pair<std::string, std::string>> const & attributes,
+            std::map<std::string, Matchable *> const & matchables
+        )
+        {
+            for (auto const & [key, value] : attributes)
+                if (key.empty())
+                    return true;
+            for (auto const & [name, m] : matchables)
+                for (auto const & [type, property] : m->property_types_and_names)
+                    if (type.empty() || property.empty())
+                        return true;
+            return false;
+        }
+
+
         bool is_string_name(std::string const & name)
         {
             return name.compare(0, 4, "esc_") == 0 &&
@@ -553,6 +571,8 @@ namespace matchable
         });
         if (!handled)
             return save__status::no_grow_mode::grab();
+        if (has_empty_name(attributes, matchables))
+            return save__status::empty_name::grab();
 
         FILE * f = fopen(filename.c_str(), "w");
         if (nullptr == f)
@@ -731,19 +751,13 @@ save_cleanup:
 
     save__status::Type MatchableMaker::save_as_text(std::string const & filename)
     {
-        for (auto const & [key, value] : attributes)
-            if (key.empty())
-                return save__status::empty_name::grab();
+        if (has_empty_name(attributes, matchables))
+            return save__status::empty_name::grab();
         for (auto const & [name, m] : matchables)
-        {
-            for (auto const & [type, property] : m->property_types_and_names)
-                if (type.empty() || property.empty())
-                    return save__status::empty_name::grab();
             if (m->names_are_strings)
                 for (auto const & v : m->variant_list)
                     if (!is_string_name(v.variant_name))
                         return save__status::name_not_a_string::grab();
-        }
 
         FILE * f = fopen(filename.c_str(), "wb");
         if (nullptr == f)
@@ -1642,6 +1656,12 @@ save_cleanup:
 
 load_end:
         fclose(f);
+        if (has_empty_name(attributes, matchables))
+        {
+            std::cout << "Error loading: an attribute's key or a property's type or name is empty"
+                      << std::endl;
+            ret = load__status::syntax_error::grab();
+        }
         return ret;
     }
 

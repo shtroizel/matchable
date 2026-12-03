@@ -315,7 +315,9 @@ MATCHABLE_FWD(DayOfWeek)
 MatchableMaker (include/matchable/MatchableMaker.h, libraries matchablemaker_static and
 matchablemaker_shared) holds matchables in memory with their properties, variants and values, and saves
 them as a header that declares them or as text. load() reads either form back, and either form saved in
-the other and back comes back byte for byte.
+the other and back comes back byte for byte. An attribute's key and a property's type and name each hold
+at least one character: save_as() and save_as_text() return save__status::empty_name for an empty one, and
+load() takes a file that spells one as a syntax error.
 
 #### The header form
 save_as(filename, content, mode) writes a header that includes matchable.h, matchable_fwd.h and each of
@@ -350,8 +352,7 @@ gaff sail  pos[]=0,1  count=79
   each property's type and name
 * in these lines one space parts the kind from the text after it, an attribute's key from its value and a
   property's type from its name. More spaces there read as that one, so the lines can be lined up by
-  hand. An attribute with an empty value is its key alone. A key, a type and a property's name each hold
-  at least one character: save_as_text() returns save__status::empty_name for an empty one
+  hand. An attribute with an empty value is its key alone
 * a line that starts with any other word holds a variant: its name, then `property=value` for a value
   and `property[]=a,b,c` for a vector of values, each after two or more spaces. One space alone is part
   of the name or the value it stands in, so values can be lined up by hand with more spaces

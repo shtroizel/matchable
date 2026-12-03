@@ -31,11 +31,14 @@ Each release is tagged vX.Y.Z.
   values for the whole file, and Matchable::names_are_strings writes each variant name as the string it
   escapes, "gaff sail" for esc_gaff_spc_sail. Either form saved in the other and back comes back byte
   for byte. New statuses: save__status::name_not_a_string, save__status::empty_name (an attribute's key
-  or a property's type or name is empty) and load__status::unsupported_version
+  or a property's type or name is empty, in either form) and load__status::unsupported_version
 - MATCHABLE_ATTRIBUTE(key, value) and MATCHABLE_NAMES_STRINGS(type), which declare nothing: save_as()
   writes them for MatchableMaker::attributes and Matchable::names_are_strings, and load() reads them back
 
 ### Changed
+- MatchableMaker: save_as() returns save__status::empty_name for a property with an empty type or name,
+  where it wrote a header that doesn't compile, and load() takes a header that spells one as a syntax
+  error
 - MatchableMaker: each Matchable keeps an index of its variant names, so add_variant(), has_variant() and
   every property set and get find a name in constant time instead of searching every variant, and a
   load of n variants takes linear time instead of quadratic. Matchable::variants is read-only now:
