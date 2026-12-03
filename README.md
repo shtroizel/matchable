@@ -330,7 +330,7 @@ and the strings mark as MATCHABLE_NAMES_STRINGS(type); both declare nothing and 
 load() reads the headers save_as() writes in wrap mode.
 
 #### The text form
-save_as_text() writes UTF-8 text, one item per line, with a tab before each value:
+save_as_text() writes UTF-8 text, one item per line, with two spaces before each value:
 ```
 # matchable text 1
 include word_key.h
@@ -340,7 +340,7 @@ matchable Word
   sortkey word_key
   property int8_t pos
   property int count
-gaff sail	pos[]=0,1	count=79
+gaff sail  pos[]=0,1  count=79
 \#hashtag
 ```
 * the first line names the form and its version; later lines that start with # are comments
@@ -349,12 +349,18 @@ gaff sail	pos[]=0,1	count=79
 * a matchable line starts a matchable, and its indented lines declare it: names strings, its sortkey and
   each property's type and name
 * a line that starts with any other word holds a variant: its name, then `property=value` for a value
-  and `property[]=a,b,c` for a vector of values
+  and `property[]=a,b,c` for a vector of values, each after two or more spaces. One space alone is part
+  of the name or the value it stands in, so values can be lined up by hand with more spaces
 * in a matchable marked names strings, each variant name is the string it escapes, "gaff sail" for
   esc_gaff_spc_sail
-* a backslash keeps the next character as it is, and \t, \n and \r stand for a tab and line ends. Commas
-  in a vector's values, spaces in an attribute's key and a variant name whose line would read as another
-  kind each take one in front
+* a backslash keeps the next character as it is, and \s, \t, \n and \r stand for a space, a tab and
+  line ends. Commas in a vector's values, spaces in an attribute's key and a variant name whose line would
+  read as another kind each take one in front
+* save_as_text() writes \s for a space at either edge of a name or a value and for a space that follows
+  another, and \t for every tab. Its lines hold only single spaces besides the two before each value and
+  a declaration's indent, and end in a character that is no space, so an editor that turns tabs into
+  spaces or drops the spaces at line ends leaves the file as it is. load() passes over the spaces a line
+  ends with, and stops at a tab in a variant's line
 
 Example: test/programs/matchable_maker_text.cpp
 

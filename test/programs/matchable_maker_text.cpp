@@ -84,6 +84,7 @@ int main()
         w->set_property("esc_caf_xc3__xa9_", "label", "\"a, b\"");
         w->set_propertyvect("esc_caf_xc3__xa9_", "label", {"\"x,y\"", "z", ""});
         w->add_variant("esc_");
+        w->set_property("esc_", "count", "0");
         w->add_variant("esc__spc_lead");
         w->add_variant("esc_matchable_spc_x");
         w->add_variant("esc_a_bslsh_b_eq_c");
@@ -107,15 +108,15 @@ int main()
             "  property int8_t pos\n"
             "  property int count\n"
             "  property std::string label\n"
-            "gaff sail\tpos[]=0,1\tcount=79\n"
+            "gaff sail  pos[]=0,1  count=79\n"
             "\\#hashtag\n"
-            "caf\xc3\xa9\tlabel=\"a, b\"\tlabel[]=\"x\\,y\",z,\n"
-            "\\\n"
-            "\\ lead\n"
+            "caf\xc3\xa9  label=\"a, b\"  label[]=\"x\\,y\",z,\n"
+            "\\  count=0\n"
+            "\\slead\n"
             "\\matchable x\n"
             "a\\\\b=c\n"
-            "x \n"
-            "\\include\tcount=1\n"
+            "x\\s\n"
+            "\\include  count=1\n"
             "names\n"
         };
         std::filesystem::path const path = dir / "tiny.txt";
@@ -205,8 +206,11 @@ int main()
             std::filesystem::path const text = dir / "round_trip.txt";
             TEST_EQ(ok, from_header.save_as_text(text.string()), saved);
             std::string const text_text = slurp(text);
-            TEST_EQ(ok, text_text.find("\ngaff sail\t") != std::string::npos, strings_mark);
-            TEST_EQ(ok, text_text.find("\nesc_gaff_spc_sail\t") != std::string::npos, !strings_mark);
+            TEST_EQ(ok, text_text.find("\ngaff sail  pos[]=") != std::string::npos, strings_mark);
+            TEST_EQ(ok, text_text.find("\nesc_gaff_spc_sail  pos[]=") != std::string::npos, !strings_mark);
+            TEST_EQ(ok, text_text.find('\t') == std::string::npos, true);
+            TEST_EQ(ok, text_text.find("   ") == std::string::npos, true);
+            TEST_EQ(ok, text_text.find(" \n") == std::string::npos, true);
             std::filesystem::path const marked = dir / "round_trip_marked.h";
             TEST_EQ(ok, from_header.save_as(marked.string(), content, wrap), saved);
             std::string const marked_text = slurp(marked);
@@ -221,6 +225,59 @@ int main()
             TEST_EQ(ok, from_text.save_as_text(text_again.string()), saved);
             TEST_EQ(ok, slurp(text_again) == text_text, true);
         }
+    }
+
+    {
+        // two or more spaces part a line's fields, so a space at an edge or after another is written \s,
+        // and a tab \t
+        matchable::MatchableMaker mm;
+        mm.attributes.push_back({" key ", " two  spaces "});
+        matchable::Matchable * w = mm.grab("Word");
+        w->names_are_strings = true;
+        w->add_property("std::string", "note");
+        std::vector<std::pair<std::string, std::string>> const spelled_and_written{
+            {" ", "\\s"},
+            {"  ", "\\s\\s"},
+            {"a  b", "a \\sb"},
+            {"a   b ", "a \\s\\sb\\s"},
+            {" a b", "\\sa b"},
+            {"a b c", "a b c"},
+            {"a\\", "a\\\\"},
+            {"s", "s"},
+            {"\\s", "\\\\s"},
+            {"a \\ b", "a \\\\ b"},
+        };
+        std::string expected{
+            "# matchable text 1\n"
+            "attribute \\skey\\s \\stwo \\sspaces\\s\n"
+            "matchable Word\n"
+            "  names strings\n"
+            "  property std::string note\n"
+        };
+        for (auto const & [spelled, written] : spelled_and_written)
+        {
+            std::string const name = "esc_" + matchable::escapable::escape_all(spelled);
+            w->add_variant(name);
+            w->set_property(name, "note", spelled);
+            w->set_propertyvect(name, "note", {spelled, "", spelled});
+            expected += written + "  note=" + written + "  note[]=" + written + ",," + written + "\n";
+        }
+        w->add_variant("esc_tabbed");
+        w->set_property("esc_tabbed", "note", "\tone\t\ttwo \t ");
+        expected += "tabbed  note=\\tone\\t\\ttwo \\t\\s\n";
+
+        std::filesystem::path const path = dir / "spaces.txt";
+        TEST_EQ(ok, mm.save_as_text(path.string()), saved);
+        TEST_EQ(ok, slurp(path), expected);
+
+        matchable::MatchableMaker back;
+        TEST_EQ(ok, back.load(path.string()), loaded);
+        TEST_EQ(ok, back.attributes == mm.attributes, true);
+        TEST_EQ(ok, names(*back.grab("Word")), names(*w));
+        TEST_EQ(ok, same_values(*back.grab("Word"), *w), true);
+        std::filesystem::path const again = dir / "spaces_again.txt";
+        TEST_EQ(ok, back.save_as_text(again.string()), saved);
+        TEST_EQ(ok, slurp(again), expected);
     }
 
     {
@@ -244,16 +301,42 @@ int main()
 
     {
         std::filesystem::path const path = dir / "hand_written.txt";
-        spit(path, "# matchable text 1\r\n# a comment\r\n\r\nmatchable A\r\n  property int n\r\n"
-                   "  \r\nx\tn=1\r\n");
+        spit(path, "# matchable text 1  \r\n# a comment\r\n\r\nattribute made by hand   \r\n"
+                   "matchable A \r\n  names strings\r\n  property int n\r\n  property int m  \r\n"
+                   "  \r\nx  n=1\r\n"
+                   "wide        n=2     m=3\r\n"
+                   "trailing  n=4    \r\n"
+                   "one  m=5 \r\n"
+                   "alone   \r\n"
+                   "y n=6\r\n"
+                   "\\   n=7\r\n"
+                   "z\\  n=8  m=\\s9\\ \r\n");
         matchable::MatchableMaker mm;
         TEST_EQ(ok, mm.load(path.string()), loaded);
         std::string value;
-        mm.grab("A")->get_property("x", "n", value);
+        mm.grab("A")->get_property("esc_x", "n", value);
         TEST_EQ(ok, value, std::string{"1"});
+        TEST_EQ(ok, names(*mm.grab("A")),
+                std::string{"esc_x\nesc_wide\nesc_trailing\nesc_one\nesc_alone\nesc_y_spc_n_eq_6\nesc_\n"
+                            "esc_z\n"});
         std::filesystem::path const again = dir / "hand_written_again.txt";
         TEST_EQ(ok, mm.save_as_text(again.string()), saved);
-        std::string const expected{"# matchable text 1\nmatchable A\n  property int n\nx\tn=1\n"};
+        std::string const expected{
+            "# matchable text 1\n"
+            "attribute made by hand\n"
+            "matchable A\n"
+            "  names strings\n"
+            "  property int n\n"
+            "  property int m\n"
+            "x  n=1\n"
+            "wide  n=2  m=3\n"
+            "trailing  n=4\n"
+            "one  m=5\n"
+            "alone\n"
+            "y n=6\n"
+            "\\  n=7\n"
+            "z  n=8  m=\\s9\n"
+        };
         TEST_EQ(ok, slurp(again), expected);
     }
 
@@ -270,9 +353,14 @@ int main()
                 matchable::load__status::unsupported_version::grab());
         TEST_EQ(ok, load_of(start + "x\n"), syntax_error);
         TEST_EQ(ok, load_of(start + "  property int n\n"), syntax_error);
-        TEST_EQ(ok, load_of(start + "matchable A\nx\tn=1\n"), syntax_error);
-        TEST_EQ(ok, load_of(start + "matchable A\n  property int n\nx\tn\n"), syntax_error);
-        TEST_EQ(ok, load_of(start + "matchable A\n  property int n\nx\tn[=1\n"), syntax_error);
+        TEST_EQ(ok, load_of(start + "matchable A\nx  n=1\n"), syntax_error);
+        TEST_EQ(ok, load_of(start + "matchable A\n  property int n\nx  n\n"), syntax_error);
+        TEST_EQ(ok, load_of(start + "matchable A\n  property int n\nx  n[=1\n"), syntax_error);
+        TEST_EQ(ok, load_of(start + "matchable A\n  property int n\nx  n=1\n"), loaded);
+        TEST_EQ(ok, load_of(start + "matchable A\n  property int n\nx\tn=1\n"), syntax_error);
+        TEST_EQ(ok, load_of(start + "matchable A\n  property int n\nx  n=1\t\n"), syntax_error);
+        TEST_EQ(ok, load_of(start + "matchable A\nx\ty\n"), syntax_error);
+        TEST_EQ(ok, load_of(start + "matchable A\n  property int n\nx  n=1  y\n"), syntax_error);
         TEST_EQ(ok, load_of(start + "matchable A\nx\n  property int n\n"), syntax_error);
         TEST_EQ(ok, load_of(start + "matchable A\n  property int\n"), syntax_error);
         TEST_EQ(ok, load_of(start + "matchable A\n  shade red\n"), syntax_error);
@@ -281,7 +369,7 @@ int main()
         TEST_EQ(ok, load_of(start + "attribute draft\n"), syntax_error);
         TEST_EQ(ok, load_of("MATCHABLE_ATTRIBUTE(dataset, \"tiny\")\n"), syntax_error);
         TEST_EQ(ok, load_of("MATCHABLE_NAMES_STRINGS(A, B)\n"), syntax_error);
-        TEST_EQ(ok, load_of(start + "matchable A\n  property int n\nx\tn[]=1\tn=2\n"), loaded);
+        TEST_EQ(ok, load_of(start + "matchable A\n  property int n\nx  n[]=1  n=2\n"), loaded);
     }
 
     std::filesystem::remove_all(dir);

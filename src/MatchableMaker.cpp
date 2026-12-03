@@ -309,9 +309,20 @@ namespace matchable
         std::string const text_form_line{text_form_start + "1"};
         constexpr size_t npos{std::string_view::npos};
 
-        // characters written as a backslash and a letter, and those letters
-        std::string_view const lettered{"\t\n\r"};
-        std::string_view const letters{"tnr"};
+        // characters written as a backslash and a letter, and those letters; the space comes first, since
+        // only text_escaped() writes it that way
+        std::string_view const lettered{" \t\n\r"};
+        std::string_view const letters{"stnr"};
+
+
+        // adds ch with tabs, line ends and backslashes escaped, and a backslash before a character in extra
+        void add_escaped(std::string & to, char const ch, std::string_view extra)
+        {
+            size_t const letter = lettered.find(ch, 1);
+            if (letter != npos || ch == '\\' || extra.find(ch) != npos)
+                to += '\\';
+            to += letter == npos ? ch : letters[letter];
+        }
 
 
         // escapes tabs, line ends and backslashes, and puts a backslash before each character in extra
@@ -320,18 +331,30 @@ namespace matchable
             std::string ret;
             ret.reserve(s.size());
             for (char const ch : s)
+                add_escaped(ret, ch, extra);
+            return ret;
+        }
+
+
+        // escaped() for the text form, where two or more spaces in a row part a line's fields: a space at
+        // either edge or after another space is written \s, so no text ends in a space or holds two spaces
+        std::string text_escaped(std::string const & s, std::string_view extra = "")
+        {
+            std::string ret;
+            ret.reserve(s.size());
+            for (size_t i = 0; i < s.size(); ++i)
             {
-                size_t const letter = lettered.find(ch);
-                if (letter != npos || ch == '\\' || extra.find(ch) != npos)
-                    ret += '\\';
-                ret += letter == npos ? ch : letters[letter];
+                if (s[i] == ' ' && (i == 0 || i + 1 == s.size() || s[i - 1] == ' '))
+                    ret += "\\s";
+                else
+                    add_escaped(ret, s[i], extra);
             }
             return ret;
         }
 
 
-        // the characters from begin to end, where a backslash keeps the next one and \t, \n and \r stand
-        // for tab and line ends
+        // the characters from begin to end, where a backslash keeps the next one and \s, \t, \n and \r
+        // stand for a space, a tab and line ends
         std::string unescaped(std::string const & s, size_t begin, size_t end)
         {
             std::string ret;
@@ -357,6 +380,16 @@ namespace matchable
         {
             for (size_t i = begin; i < end; ++i)
                 if (chars.find(s[i]) != npos)
+                    return i;
+            return end;
+        }
+
+
+        // where the first run of two or more spaces starts from begin, or end
+        size_t find_gap(std::string const & s, size_t begin, size_t end)
+        {
+            for (size_t i = begin; i + 1 < end; ++i)
+                if (s[i] == ' ' && s[i + 1] == ' ')
                     return i;
             return end;
         }
@@ -413,11 +446,11 @@ namespace matchable
 
 
         // a variant's name starts its line, with a backslash in front where the line would otherwise read
-        // as blank, a comment, a declaration or a TextLine
+        // as blank, a comment or a TextLine
         std::string name_field(std::string const & name)
         {
-            std::string ret = escaped(name);
-            bool const reads_as_other_line = ret.empty() || ret[0] == '#' || ret[0] == ' ' ||
+            std::string ret = text_escaped(name);
+            bool const reads_as_other_line = ret.empty() || ret[0] == '#' ||
                     !TextLine::from_string(ret.substr(0, ret.find(' '))).is_nil();
             if (reads_as_other_line)
                 ret.insert(0, "\\");
@@ -659,19 +692,19 @@ save_cleanup:
         bool written{true};
         std::string text{text_form_line + "\n"};
         for (auto const & header : includes)
-            text += "include " + escaped(header) + "\n";
+            text += "include " + text_escaped(header) + "\n";
         for (auto const & [key, value] : attributes)
-            text += "attribute " + escaped(key, " ") + " " + escaped(value) + "\n";
+            text += "attribute " + text_escaped(key, " ") + " " + text_escaped(value) + "\n";
 
         for (auto const & [name, m] : matchables)
         {
-            text += "matchable " + escaped(name) + "\n";
+            text += "matchable " + text_escaped(name) + "\n";
             if (m->names_are_strings)
                 text += "  names strings\n";
             if (!m->sortkey.empty())
-                text += "  sortkey " + escaped(m->sortkey) + "\n";
+                text += "  sortkey " + text_escaped(m->sortkey) + "\n";
             for (auto const & [type, property] : m->property_types_and_names)
-                text += "  property " + escaped(type) + " " + escaped(property, " ") + "\n";
+                text += "  property " + text_escaped(type) + " " + text_escaped(property, " ") + "\n";
 
             for (auto const & v : m->variant_list)
             {
@@ -681,12 +714,12 @@ save_cleanup:
                 for (auto const & [property, value, values] : v.properties)
                 {
                     if (!value.empty())
-                        text += "\t" + escaped(property, "=[") + "=" + escaped(value);
+                        text += "  " + text_escaped(property, "=[") + "=" + text_escaped(value);
                     if (!values.empty())
                     {
-                        text += "\t" + escaped(property, "=[") + "[]=";
+                        text += "  " + text_escaped(property, "=[") + "[]=";
                         for (size_t i = 0; i < values.size(); ++i)
-                            text += (i == 0 ? "" : ",") + escaped(values[i], ",");
+                            text += (i == 0 ? "" : ",") + text_escaped(values[i], ",");
                     }
                 }
                 text += "\n";
@@ -1559,8 +1592,8 @@ load_end:
         bool variants_started{false};
         char const * error{nullptr};
 
-        // the line being read runs from begin to end, its first word to the first space, and its value
-        // from after that space
+        // the line being read runs from begin to end, without the spaces it ends with, its first word to
+        // the first space, and its value from after that space
         size_t begin{0};
         size_t end{0};
         size_t value{0};
@@ -1573,8 +1606,13 @@ load_end:
                 return;
             }
             variants_started = true;
+            if (find_in(text, begin, end, "\t") != end)
+            {
+                error = "a tab, which the text form writes as \\t";
+                return;
+            }
 
-            size_t field_end = find_in(text, begin, end, "\t");
+            size_t field_end = find_gap(text, begin, end);
             std::string name = unescaped(text, begin, field_end);
             if (m->names_are_strings)
             {
@@ -1590,8 +1628,8 @@ load_end:
 
             while (field_end < end)
             {
-                size_t const field_begin = field_end + 1;
-                field_end = find_in(text, field_begin, end, "\t");
+                size_t const field_begin = text.find_first_not_of(' ', field_end);
+                field_end = find_gap(text, field_begin, end);
                 size_t const key_end = find_unescaped(text, field_begin, field_end, "=[");
                 bool const is_vector = starts_with(text, key_end, field_end, "[]=");
                 if (!is_vector && !starts_with(text, key_end, field_end, "="))
@@ -1672,6 +1710,8 @@ load_end:
             end = std::min(text.find('\n', begin), text.size());
             next = end + 1;
             if (end > begin && text[end - 1] == '\r')
+                --end;
+            while (end > begin && text[end - 1] == ' ')
                 --end;
             ++line_number;
 
