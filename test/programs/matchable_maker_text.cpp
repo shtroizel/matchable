@@ -370,6 +370,54 @@ int main()
         TEST_EQ(ok, load_of("MATCHABLE_ATTRIBUTE(dataset, \"tiny\")\n"), syntax_error);
         TEST_EQ(ok, load_of("MATCHABLE_NAMES_STRINGS(A, B)\n"), syntax_error);
         TEST_EQ(ok, load_of(start + "matchable A\n  property int n\nx  n[]=1  n=2\n"), loaded);
+
+        // a plain space at the edge of a value comes from no save_as_text(), which writes \s there
+        std::string const a{start + "matchable A\n  property int n\n"};
+        TEST_EQ(ok, load_of(a + "x  n= 1\n"), syntax_error);
+        TEST_EQ(ok, load_of(a + "x  n[]= 1,2\n"), syntax_error);
+        TEST_EQ(ok, load_of(a + "x  n[]=1, 2\n"), syntax_error);
+        TEST_EQ(ok, load_of(a + "x  n[]=1 ,2\n"), syntax_error);
+        TEST_EQ(ok, load_of(a + "x  n[]=1,2, 3\n"), syntax_error);
+        TEST_EQ(ok, load_of(a + "x  n[]=1\\\\ ,2\n"), syntax_error);
+        TEST_EQ(ok, load_of(a + "x  n=1  n[]=1,2 ,3\n"), syntax_error);
+        TEST_EQ(ok, load_of(a + "x  n=1\ny  n[]=1,2\nz  n[]=1, 2\n"), syntax_error);
+    }
+
+    {
+        // spaces a value may hold: \s or an escaped space at its edges, plain ones inside, and next to
+        // the commas of a value that is no vector
+        std::filesystem::path const path = dir / "edges.txt";
+        spit(path, "# matchable text 1\nmatchable A\n  property std::string n\n"
+                   "x  n=\\s1\\s  n[]=\\s1,2\\s,3 4,\\s\n"
+                   "y  n=a, b ,c  n[]=\\ 1,2\\ ,3\\\\\n"
+                   "z  n=a = b\n");
+        matchable::MatchableMaker mm;
+        TEST_EQ(ok, mm.load(path.string()), loaded);
+        matchable::Matchable * m = mm.grab("A");
+        std::string value;
+        std::vector<std::string> values;
+        m->get_property("x", "n", value);
+        m->get_propertyvect("x", "n", values);
+        TEST_EQ(ok, value, std::string{" 1 "});
+        TEST_EQ(ok, values == std::vector<std::string>({" 1", "2 ", "3 4", " "}), true);
+        m->get_property("y", "n", value);
+        m->get_propertyvect("y", "n", values);
+        TEST_EQ(ok, value, std::string{"a, b ,c"});
+        TEST_EQ(ok, values == std::vector<std::string>({" 1", "2 ", "3\\"}), true);
+        m->get_property("z", "n", value);
+        TEST_EQ(ok, value, std::string{"a = b"});
+
+        std::filesystem::path const again = dir / "edges_again.txt";
+        TEST_EQ(ok, mm.save_as_text(again.string()), saved);
+        std::string const expected{
+            "# matchable text 1\n"
+            "matchable A\n"
+            "  property std::string n\n"
+            "x  n=\\s1\\s  n[]=\\s1,2\\s,3 4,\\s\n"
+            "y  n=a, b ,c  n[]=\\s1,2\\s,3\\\\\n"
+            "z  n=a = b\n"
+        };
+        TEST_EQ(ok, slurp(again), expected);
     }
 
     std::filesystem::remove_all(dir);

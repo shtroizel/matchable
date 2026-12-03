@@ -424,6 +424,37 @@ namespace matchable
         }
 
 
+        // whether the characters from begin to end start or end with a space that no backslash escapes
+        bool edged_by_space(std::string const & s, size_t begin, size_t end)
+        {
+            bool space{false};
+            for (size_t i = begin; i < end; ++i)
+            {
+                space = s[i] == ' ';
+                if (space && i == begin)
+                    return true;
+                if (s[i] == '\\')
+                    ++i;
+            }
+            return space;
+        }
+
+
+        // whether a value from begin to end, or for a vector any of its values, is edged by a space
+        bool has_edge_space(std::string const & s, size_t begin, size_t end, bool const is_vector)
+        {
+            for (size_t element = begin;;)
+            {
+                size_t const element_end = is_vector ? find_unescaped(s, element, end, ",") : end;
+                if (edged_by_space(s, element, element_end))
+                    return true;
+                if (element_end == end)
+                    return false;
+                element = element_end + 1;
+            }
+        }
+
+
         // the values of a vector, split at the commas no backslash escapes
         std::vector<std::string> unescaped_values(std::string const & s, size_t begin, size_t end)
         {
@@ -1640,6 +1671,11 @@ load_end:
 
                 std::string const property = unescaped(text, field_begin, key_end);
                 size_t const start = key_end + (is_vector ? 3 : 1);
+                if (has_edge_space(text, start, field_end, is_vector))
+                {
+                    error = "a space at the edge of a value, which the text form writes as \\s";
+                    return;
+                }
                 auto const status = is_vector ?
                         m->set_propertyvect(name, property, unescaped_values(text, start, field_end)) :
                         m->set_property(name, property, unescaped(text, start, field_end));
