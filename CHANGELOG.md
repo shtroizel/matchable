@@ -37,6 +37,11 @@ Each release is tagged vX.Y.Z.
   writes them for MatchableMaker::attributes and Matchable::names_are_strings, and load() reads them back
 
 ### Changed
+- MatchableMaker: the values of a property of type X::Type, X a matchable of the same maker, are names of
+  X's variants, `red` where a caller gave the expression `Color::red::grab()`. save_as() writes the grab()
+  call and load() reads it back as the name; the text form holds the name, or the string it escapes where
+  X's names are strings. Both saves return the new save__status::value_not_a_variant for a value that
+  names no variant of X, so a link in a saved header always names a declared variant
 - MatchableMaker: save_as() returns save__status::empty_name for a property with an empty type or name,
   where it wrote a header that doesn't compile, and load() takes a header that spells one as a syntax
   error

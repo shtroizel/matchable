@@ -167,7 +167,7 @@ int main()
         car->add_property("int", "counts");
         car->add_property("unsigned int", "seats");
         car->add_variant("sedan");
-        car->set_property("sedan", "paint", "Color::red::grab()");
+        car->set_property("sedan", "paint", "red");
         car->set_property("sedan", "label", "\"a\\tb, (c) \\\\ d\"");
         car->set_property("sedan", "note", "R\"(tab\there\nnext line)\"");
         car->set_property("sedan", "counts", "std::max(1, 2)");
@@ -556,6 +556,282 @@ int main()
             "z  n=a = b\n"
         };
         TEST_EQ(ok, slurp(again), expected);
+    }
+
+    {
+        // a value of a property of a matchable's type is a variant name of that matchable: a header gets
+        // its grab(), and the text form the name, or the string it escapes where names are strings
+        matchable::MatchableMaker mm;
+        matchable::Matchable * color = mm.grab("Color");
+        color->add_variant("red");
+        color->add_variant("green");
+        matchable::Matchable * word = mm.grab("Word");
+        word->names_are_strings = true;
+        word->add_property("Word::Type", "syn");
+        word->add_property("Color::Type", "ink");
+        word->add_property("Other::Type", "kind");
+        word->add_property("int", "count");
+        std::vector<std::string> word_names;
+        for (std::string const spelled : {"around", "give up", "a,b", " edge ", "caf\xc3\xa9"})
+        {
+            word_names.push_back("esc_" + matchable::escapable::escape_all(spelled));
+            word->add_variant(word_names.back());
+        }
+        word->set_property("esc_around", "syn", "esc_give_spc_up");
+        word->set_propertyvect("esc_around", "syn", word_names);
+        word->set_property("esc_around", "ink", "red");
+        word->set_propertyvect("esc_around", "ink", {"green", "red"});
+        word->set_property("esc_around", "kind", "Other::plain::grab()");
+        word->set_propertyvect("esc_around", "kind", {"red", "pick(1, 2)"});
+        word->set_property("esc_around", "count", "red");
+        word->set_property("esc_give_spc_up", "syn", "esc_around");
+
+        std::string const expected{
+            "# matchable text 1\n"
+            "matchable Color\n"
+            "red\n"
+            "green\n"
+            "matchable Word\n"
+            "  names strings\n"
+            "  property Word::Type syn\n"
+            "  property Color::Type ink\n"
+            "  property Other::Type kind\n"
+            "  property int count\n"
+            "around  syn=give up  syn[]=around,give up,a\\,b,\\sedge\\s,caf\xc3\xa9  ink=red"
+            "  ink[]=green,red  kind=Other::plain::grab()  kind[]=red,pick(1\\, 2)  count=red\n"
+            "give up  syn=around\n"
+            "a,b\n"
+            "\\sedge\\s\n"
+            "caf\xc3\xa9\n"
+        };
+        std::vector<std::string> const header_lines{
+            "(Word, esc_around, syn, Word::esc_give_spc_up::grab())\n",
+            "(Word, esc_around, syn, Word::esc_around::grab(), Word::esc_give_spc_up::grab(), "
+            "Word::esc_a_cma_b::grab(), Word::esc__spc_edge_spc_::grab(), "
+            "Word::esc_caf_xc3__xa9_::grab())\n",
+            "(Word, esc_around, ink, Color::red::grab())\n",
+            "(Word, esc_around, ink, Color::green::grab(), Color::red::grab())\n",
+            "(Word, esc_around, kind, Other::plain::grab())\n",
+            "(Word, esc_around, kind, red, pick(1, 2))\n",
+            "(Word, esc_around, count, red)\n",
+            "(Word, esc_give_spc_up, syn, Word::esc_around::grab())\n",
+        };
+
+        std::filesystem::path const text = dir / "links";
+        std::filesystem::path const header = dir / "links.h";
+        TEST_EQ(ok, mm.save_as_text(text.string()), saved);
+        TEST_EQ(ok, slurp(text), expected);
+        TEST_EQ(ok, mm.save_as(header.string(), content, wrap), saved);
+        std::string const header_text = slurp(header);
+        for (auto const & line : header_lines)
+            TEST_EQ(ok, header_text.find(line) != std::string::npos, true);
+
+        // either form loads back to the names, and a second load of the file leaves them as they are
+        for (auto const & file : {text, header})
+        {
+            matchable::MatchableMaker back;
+            for (int load = 0; load < 2; ++load)
+            {
+                TEST_EQ(ok, back.load(file.string()), loaded);
+                TEST_EQ(ok, same_values(*back.grab("Word"), *word), true);
+                std::filesystem::path const again = dir / "links_again";
+                TEST_EQ(ok, back.save_as_text(again.string()), saved);
+                TEST_EQ(ok, slurp(again), expected);
+                TEST_EQ(ok, back.save_as(again.string(), content, wrap), saved);
+                TEST_EQ(ok, slurp(again), header_text);
+            }
+        }
+
+        // both saves refuse a value that names no variant of the property's matchable, whatever is
+        // asked for, and write no file
+        auto const not_a_variant = matchable::save__status::value_not_a_variant::grab();
+        auto const always = matchable::save__grow_mode::always::grab();
+        matchable::save__content::Flags const generated{
+            matchable::save__content::generated_matchable::grab()
+        };
+        std::filesystem::path const refused = dir / "refused";
+        std::filesystem::path const refused_header = dir / "refused.h";
+        auto const check_refused = [&](matchable::MatchableMaker & maker)
+        {
+            TEST_EQ(ok, maker.save_as_text(refused.string()), not_a_variant);
+            TEST_EQ(ok, maker.save_as(refused_header.string(), content, wrap), not_a_variant);
+            TEST_EQ(ok, maker.save_as(refused_header.string(), generated, always), not_a_variant);
+            TEST_EQ(ok, std::filesystem::exists(refused), false);
+            TEST_EQ(ok, std::filesystem::exists(refused_header), false);
+        };
+        for (std::string const value : {"blue", "Color::red::grab()", "esc_around", "Red", ""})
+        {
+            word->set_property("esc_around", "ink", value);
+            if (!value.empty())
+                check_refused(mm);
+            word->set_propertyvect("esc_around", "ink", {"green", value});
+            check_refused(mm);
+            word->set_property("esc_around", "ink", "red");
+            check_refused(mm);
+            word->set_propertyvect("esc_around", "ink", {value, "red"});
+            check_refused(mm);
+            word->set_propertyvect("esc_around", "ink", {"green", "red"});
+        }
+        for (std::string const value : {"around", "esc_give up", "red", "esc_missing"})
+        {
+            word->set_property("esc_caf_xc3__xa9_", "syn", value);
+            check_refused(mm);
+            word->set_property("esc_caf_xc3__xa9_", "syn", "");
+            word->set_propertyvect("esc_caf_xc3__xa9_", "syn", {value});
+            check_refused(mm);
+            word->set_propertyvect("esc_caf_xc3__xa9_", "syn", {});
+        }
+        TEST_EQ(ok, mm.save_as_text(text.string()), saved);
+        TEST_EQ(ok, slurp(text), expected);
+
+        // a variant that leaves takes the values that name it along
+        word->del_variant("esc_give_spc_up");
+        check_refused(mm);
+
+        // names that aren't strings stand in the text as they are, and a variant of another matchable
+        // is no value
+        matchable::MatchableMaker plain;
+        plain.grab("A")->add_property("A::Type", "next");
+        plain.grab("A")->add_variant("x");
+        plain.grab("A")->add_variant("y_spc_z");
+        plain.grab("B")->add_variant("z");
+        plain.grab("A")->set_property("x", "next", "z");
+        check_refused(plain);
+        plain.grab("A")->set_property("x", "next", "y_spc_z");
+        TEST_EQ(ok, plain.save_as_text(text.string()), saved);
+        TEST_EQ(ok, slurp(text),
+                std::string{"# matchable text 1\nmatchable A\n  property A::Type next\n"
+                            "x  next=y_spc_z\ny_spc_z\nmatchable B\nz\n"});
+        TEST_EQ(ok, plain.save_as(header.string(), content, wrap), saved);
+        TEST_EQ(ok, slurp(header).find("(A, x, next, A::y_spc_z::grab())\n") != std::string::npos, true);
+        for (auto const & file : {text, header})
+        {
+            matchable::MatchableMaker back;
+            TEST_EQ(ok, back.load(file.string()), loaded);
+            TEST_EQ(ok, same_values(*back.grab("A"), *plain.grab("A")), true);
+        }
+
+        // a type that names no matchable of the maker keeps its values as they are, ::Type alone too
+        matchable::MatchableMaker other;
+        other.grab("")->add_variant("v");
+        other.grab("A")->add_property("::Type", "p");
+        other.grab("A")->add_property("Color::Type *", "q");
+        other.grab("A")->add_property("Type", "r");
+        other.grab("A")->add_property("Color::Typo", "s");
+        other.grab("Color")->add_variant("red");
+        other.grab("A")->add_variant("x");
+        for (auto const & property : {"p", "q", "r", "s"})
+            other.grab("A")->set_property("x", property, "anything()");
+        TEST_EQ(ok, other.save_as_text(text.string()), saved);
+        std::string const values_line{"\nx  p=anything()  q=anything()  r=anything()  s=anything()\n"};
+        TEST_EQ(ok, slurp(text).find(values_line) != std::string::npos, true);
+        TEST_EQ(ok, other.save_as(header.string(), content, wrap), saved);
+        TEST_EQ(ok, slurp(header).find("(A, x, p, anything())\n") != std::string::npos, true);
+    }
+
+    {
+        // a header by hand: only the grab() of a variant of the property's matchable reads as a name,
+        // and what stays an expression there names no variant, so both saves refuse it
+        std::filesystem::path const header = dir / "links_by_hand.h";
+        spit(header,
+             "MATCHABLE(Color, red, green)\n"
+             "PROPERTYx3_MATCHABLE(Color::Type, paint, Other::Type, kind, int, n, Car, sedan, coupe)\n"
+             "MATCHABLE_VARIANT_PROPERTY_VALUE(Car, sedan, paint, Color::red::grab())\n"
+             "MATCHABLE_VARIANT_PROPERTY_VALUES(Car, sedan, paint, Color::green::grab(), favorite(),\n"
+             "    Color::red::grab ()  , Color::::grab(), Color::red, ::red::grab(), xColor::red::grab(),\n"
+             "    Color::red::grab() + 0, Other::red::grab(), Color::blue::grab())\n"
+             "MATCHABLE_VARIANT_PROPERTY_VALUE(Car, sedan, kind, Color::red::grab())\n"
+             "MATCHABLE_VARIANT_PROPERTY_VALUE(Car, sedan, n, Color::red::grab())\n"
+             "MATCHABLE_VARIANT_PROPERTY_VALUES(Car, coupe, kind, Color::green::grab())\n");
+        matchable::MatchableMaker mm;
+        TEST_EQ(ok, mm.load(header.string()), loaded);
+        matchable::Matchable * car = mm.grab("Car");
+        std::string value;
+        std::vector<std::string> values;
+        car->get_property("sedan", "paint", value);
+        TEST_EQ(ok, value, std::string{"red"});
+        car->get_propertyvect("sedan", "paint", values);
+        std::vector<std::string> const paints{
+            "green", "favorite()", "Color::red::grab ()", "Color::::grab()", "Color::red", "::red::grab()",
+            "xColor::red::grab()", "Color::red::grab() + 0", "Other::red::grab()", "blue"
+        };
+        TEST_EQ(ok, values == paints, true);
+        car->get_property("sedan", "kind", value);
+        TEST_EQ(ok, value, std::string{"Color::red::grab()"});
+        car->get_property("sedan", "n", value);
+        TEST_EQ(ok, value, std::string{"Color::red::grab()"});
+        car->get_propertyvect("coupe", "kind", values);
+        TEST_EQ(ok, values == std::vector<std::string>{"Color::green::grab()"}, true);
+
+        auto const not_a_variant = matchable::save__status::value_not_a_variant::grab();
+        std::filesystem::path const text = dir / "links_by_hand";
+        std::filesystem::path const again = dir / "links_by_hand_again.h";
+        TEST_EQ(ok, mm.save_as_text(text.string()), not_a_variant);
+        TEST_EQ(ok, mm.save_as(again.string(), content, wrap), not_a_variant);
+        car->set_propertyvect("sedan", "paint", {"green", "red"});
+        TEST_EQ(ok, mm.save_as_text(text.string()), saved);
+        TEST_EQ(ok, slurp(text).find("\nsedan  paint=red  paint[]=green,red  kind=Color::red::grab()"
+                                     "  n=Color::red::grab()\ncoupe  kind[]=Color::green::grab()\n") !=
+                    std::string::npos, true);
+        TEST_EQ(ok, mm.save_as(again.string(), content, wrap), saved);
+        TEST_EQ(ok, slurp(again).find("(Car, sedan, paint, Color::green::grab(), Color::red::grab())\n") !=
+                    std::string::npos, true);
+    }
+
+    {
+        // a text by hand: a value is read by the declaration of its property's matchable, which may
+        // stand further down, and a string that no variant name gives back is no value
+        std::filesystem::path const path = dir / "links_by_hand";
+        std::string const declarations{
+            "# matchable text 1\n"
+            "matchable Car\n"
+            "  property Paint::Type paint\n"
+            "  property Other::Type kind\n"
+        };
+        std::string const paints{
+            "matchable Paint\n"
+            "  names strings\n"
+            "deep red\n"
+            "sky, blue\n"
+        };
+        std::string const sedan{"sedan  paint=deep red  paint[]=sky\\, blue,deep red  kind=deep red\n"};
+        spit(path, declarations + sedan + paints);
+        matchable::MatchableMaker mm;
+        TEST_EQ(ok, mm.load(path.string()), loaded);
+        std::string value;
+        std::vector<std::string> values;
+        mm.grab("Car")->get_property("sedan", "paint", value);
+        TEST_EQ(ok, value, std::string{"esc_deep_spc_red"});
+        mm.grab("Car")->get_propertyvect("sedan", "paint", values);
+        std::vector<std::string> const names_read{"esc_sky_cma__spc_blue", "esc_deep_spc_red"};
+        TEST_EQ(ok, values == names_read, true);
+        mm.grab("Car")->get_property("sedan", "kind", value);
+        TEST_EQ(ok, value, std::string{"deep red"});
+        std::filesystem::path const again = dir / "links_by_hand_again";
+        TEST_EQ(ok, mm.save_as_text(again.string()), saved);
+        TEST_EQ(ok, slurp(again), declarations + sedan + paints);
+
+        auto const load_of = [&](std::string const & text)
+        {
+            spit(path, text);
+            matchable::MatchableMaker maker;
+            return maker.load(path.string());
+        };
+        TEST_EQ(ok, load_of(declarations + "sedan  kind=_spc_\n" + paints), loaded);
+        TEST_EQ(ok, load_of(declarations + "sedan  paint=_spc_\n" + paints), syntax_error);
+        TEST_EQ(ok, load_of(declarations + "sedan  paint[]=deep red,_spc_\n" + paints), syntax_error);
+        TEST_EQ(ok, load_of(declarations + "sedan  paint[]=_spc_,deep red\n" + paints), syntax_error);
+
+        // an error names its line, a declaration's as a variant's
+        std::ostringstream printed;
+        std::streambuf * const to_cout = std::cout.rdbuf(printed.rdbuf());
+        auto const declared = load_of(declarations + "  kind strings\n" + sedan + paints);
+        auto const linked = load_of(declarations + sedan + "sedan  paint=_spc_\n" + paints);
+        std::cout.rdbuf(to_cout);
+        TEST_EQ(ok, declared, syntax_error);
+        TEST_EQ(ok, linked, syntax_error);
+        TEST_EQ(ok, printed.str().find("line 5: a declaration other than") != std::string::npos, true);
+        TEST_EQ(ok, printed.str().find("line 6: a string that no variant") != std::string::npos, true);
     }
 
     std::filesystem::remove_all(dir);

@@ -542,6 +542,95 @@ namespace matchable
         }
 
 
+        // turns a string into the variant name that escapes it; false for a string no name gives back
+        bool name_of_string(std::string & s)
+        {
+            std::string name = "esc_" + escapable::escape_all(s);
+            if (escapable::unescape_all(name) != s)
+                return false;
+            s = std::move(name);
+            return true;
+        }
+
+
+        // the matchable whose variants a property's values name: the maker's X for a property of type
+        // X::Type, and nullptr for a property of any other type
+        Matchable * named_by(
+            Matchable const & m,
+            std::string const & property,
+            std::map<std::string, Matchable *> const & matchables
+        )
+        {
+            static std::string const ending{"::Type"};
+            for (auto const & [type, name] : m.property_types_and_names)
+            {
+                if (name != property)
+                    continue;
+                if (type.size() <= ending.size() ||
+                        type.compare(type.size() - ending.size(), ending.size(), ending) != 0)
+                    return nullptr;
+                auto const found = matchables.find(type.substr(0, type.size() - ending.size()));
+                return found == matchables.end() ? nullptr : found->second;
+            }
+            return nullptr;
+        }
+
+
+        // whether every value of a property of a matchable's type names a variant of that matchable
+        bool values_name_variants(std::map<std::string, Matchable *> const & matchables)
+        {
+            for (auto const & [matchable_name, m] : matchables)
+            {
+                for (auto const & variant : m->variants())
+                {
+                    for (auto const & [property, value, values] : variant.properties)
+                    {
+                        Matchable * const named = named_by(*m, property, matchables);
+                        if (nullptr == named)
+                            continue;
+                        if (!value.empty() && !named->has_variant(value))
+                            return false;
+                        for (auto const & element : values)
+                            if (!named->has_variant(element))
+                                return false;
+                    }
+                }
+            }
+            return true;
+        }
+
+
+        // a value as a header spells it: the name for the grab() of a variant of named, and the value
+        // itself for anything else
+        std::string value_read(Matchable const * const named, std::string const & value)
+        {
+            static std::string const ending{"::grab()"};
+            if (nullptr == named)
+                return value;
+            std::string const start{named->name + "::"};
+            if (value.size() <= start.size() + ending.size() ||
+                    value.compare(0, start.size(), start) != 0 ||
+                    value.compare(value.size() - ending.size(), ending.size(), ending) != 0)
+                return value;
+            return value.substr(start.size(), value.size() - start.size() - ending.size());
+        }
+
+
+        // adds a value as a header spells it: the grab() of the variant of named, or the value itself
+        void add_value(std::string & to, Matchable const * const named, std::string const & value)
+        {
+            if (nullptr == named)
+            {
+                to += value;
+                return;
+            }
+            to += named->name;
+            to += "::";
+            to += value;
+            to += "::grab()";
+        }
+
+
         bool write_all(FILE * f, std::string & text)
         {
             bool const written = fwrite(text.data(), 1, text.size(), f) == text.size();
@@ -573,6 +662,8 @@ namespace matchable
             return save__status::no_grow_mode::grab();
         if (has_empty_name(attributes, matchables))
             return save__status::empty_name::grab();
+        if (!values_name_variants(matchables))
+            return save__status::value_not_a_variant::grab();
 
         FILE * f = fopen(filename.c_str(), "w");
         if (nullptr == f)
@@ -758,6 +849,8 @@ save_cleanup:
                 for (auto const & v : m->variant_list)
                     if (!is_string_name(v.variant_name))
                         return save__status::name_not_a_string::grab();
+        if (!values_name_variants(matchables))
+            return save__status::value_not_a_variant::grab();
 
         FILE * f = fopen(filename.c_str(), "wb");
         if (nullptr == f)
@@ -787,13 +880,19 @@ save_cleanup:
                 );
                 for (auto const & [property, value, values] : v.properties)
                 {
+                    Matchable const * const named = named_by(*m, property, matchables);
+                    bool const spelled = nullptr != named && named->names_are_strings;
+                    auto const written = [spelled](std::string const & s, std::string_view extra)
+                    {
+                        return text_escaped(spelled ? escapable::unescape_all(s) : s, extra);
+                    };
                     if (!value.empty())
-                        text += "  " + text_escaped(property, "=[") + "=" + text_escaped(value);
+                        text += "  " + text_escaped(property, "=[") + "=" + written(value, "");
                     if (!values.empty())
                     {
                         text += "  " + text_escaped(property, "=[") + "[]=";
                         for (size_t i = 0; i < values.size(); ++i)
-                            text += (i == 0 ? "" : ",") + text_escaped(values[i], ",");
+                            text += (i == 0 ? "" : ",") + written(values[i], ",");
                     }
                 }
                 text += "\n";
@@ -1633,7 +1732,8 @@ save_cleanup:
                             return;
                         }
                         auto m = grab(args[0]);
-                        m->set_property(args[1], args[2], args[3]);
+                        Matchable const * const named = named_by(*m, args[2], matchables);
+                        m->set_property(args[1], args[2], value_read(named, args[3]));
                     }},
 
                 {MatchableKeyword::esc_MATCHABLE_VARIANT_PROPERTY_VALUES::grab(),
@@ -1646,9 +1746,10 @@ save_cleanup:
                             return;
                         }
                         auto m = grab(args[0]);
+                        Matchable const * const named = named_by(*m, args[2], matchables);
                         std::vector<std::string> property_values;
                         for (int i = 3; i < (int) args.size(); ++i)
-                            property_values.push_back(args[i]);
+                            property_values.push_back(value_read(named, args[i]));
                         m->set_propertyvect(args[1], args[2], property_values);
                     }},
             });
@@ -1689,15 +1790,10 @@ load_end:
 
             size_t field_end = find_gap(text, begin, end);
             std::string name = unescaped(text, begin, field_end);
-            if (m->names_are_strings)
+            if (m->names_are_strings && !name_of_string(name))
             {
-                std::string const spelled = name;
-                name = "esc_" + escapable::escape_all(spelled);
-                if (escapable::unescape_all(name) != spelled)
-                {
-                    error = "a string that no variant name gives back";
-                    return;
-                }
+                error = "a string that no variant name gives back";
+                return;
             }
             m->add_variant(name);
 
@@ -1720,9 +1816,22 @@ load_end:
                     error = "a space at the edge of a value, which the text form writes as \\s";
                     return;
                 }
+                Matchable const * const named = named_by(*m, property, matchables);
+                bool const spelled = nullptr != named && named->names_are_strings;
+                std::vector<std::string> values = is_vector ?
+                        unescaped_values(text, start, field_end) :
+                        std::vector<std::string>{unescaped(text, start, field_end)};
+                for (auto & element : values)
+                {
+                    if (spelled && !name_of_string(element))
+                    {
+                        error = "a string that no variant name gives back";
+                        return;
+                    }
+                }
                 auto const status = is_vector ?
-                        m->set_propertyvect(name, property, unescaped_values(text, start, field_end)) :
-                        m->set_property(name, property, unescaped(text, start, field_end));
+                        m->set_propertyvect(name, property, values) :
+                        m->set_property(name, property, values[0]);
                 if (status != set_property_status::success::grab())
                 {
                     error = "a value of a property the matchable doesn't declare";
@@ -1783,49 +1892,62 @@ load_end:
                 [&]() { error = "a declaration other than names, property or sortkey"; }},
         };
 
+        // the matchables and their declarations are read first, and then every line: a value is read by
+        // the declaration of its property's matchable, which may stand further down
         int line_number{0};
-        for (size_t next = 0; next < text.size() && nullptr == error;)
+        for (bool const declaring : {true, false})
         {
-            begin = next;
-            end = std::min(text.find('\n', begin), text.size());
-            next = end + 1;
-            if (end > begin && text[end - 1] == '\r')
-                --end;
-            while (end > begin && text[end - 1] == ' ')
-                --end;
-            ++line_number;
+            if (nullptr != error)
+                break;
+            m = nullptr;
+            variants_started = false;
+            line_number = 0;
+            for (size_t next = 0; next < text.size() && nullptr == error;)
+            {
+                begin = next;
+                end = std::min(text.find('\n', begin), text.size());
+                next = end + 1;
+                if (end > begin && text[end - 1] == '\r')
+                    --end;
+                while (end > begin && text[end - 1] == ' ')
+                    --end;
+                ++line_number;
 
-            if (find_in(text, begin, end, "\t") != end)
-            {
-                error = "a tab, which the text form writes as \\t";
-                continue;
-            }
-            if (line_number == 1)
-            {
-                if (text.compare(begin, end - begin, text_form_line) != 0)
+                if (find_in(text, begin, end, "\t") != end)
                 {
-                    std::cout << "Error loading the text form: '" << text.substr(begin, end - begin)
-                              << "' is not '" << text_form_line << "'" << std::endl;
-                    return load__status::unsupported_version::grab();
+                    error = "a tab, which the text form writes as \\t";
+                    continue;
                 }
-                continue;
+                if (line_number == 1)
+                {
+                    if (text.compare(begin, end - begin, text_form_line) != 0)
+                    {
+                        std::cout << "Error loading the text form: '" << text.substr(begin, end - begin)
+                                  << "' is not '" << text_form_line << "'" << std::endl;
+                        return load__status::unsupported_version::grab();
+                    }
+                    continue;
+                }
+
+                size_t const at = find_non_space(text, begin, end);
+                if (at == end || text[begin] == '#')
+                    continue;
+
+                size_t const word_end = find_in(text, at, end, " ");
+                value = find_non_space(text, word_end, end);
+                std::string const word = text.substr(at, word_end - at);
+                TextLine::Type const kind = TextLine::from_string(word);
+                if (at == begin && declaring && kind != TextLine::esc_matchable::grab())
+                    continue;
+                if (at == begin)
+                    kind.match(read_line);
+                else if (nullptr == m)
+                    error = "a declaration before any matchable";
+                else if (variants_started)
+                    error = "a declaration after the matchable's variants";
+                else
+                    TextDeclaration::from_string(word).match(read_declaration);
             }
-
-            size_t const at = find_non_space(text, begin, end);
-            if (at == end || text[begin] == '#')
-                continue;
-
-            size_t const word_end = find_in(text, at, end, " ");
-            value = find_non_space(text, word_end, end);
-            std::string const word = text.substr(at, word_end - at);
-            if (at == begin)
-                TextLine::from_string(word).match(read_line);
-            else if (nullptr == m)
-                error = "a declaration before any matchable";
-            else if (variants_started)
-                error = "a declaration after the matchable's variants";
-            else
-                TextDeclaration::from_string(word).match(read_declaration);
         }
 
         if (nullptr != error)
@@ -1914,6 +2036,7 @@ load_end:
         {
             for (auto const & [s_name, s_value, s_values] : variant.properties)
             {
+                Matchable const * const named = named_by(m, s_name, matchables);
                 if (s_value.size() > 0)
                 {
                     ret += "MATCHABLE_VARIANT_PROPERTY_VALUE(";
@@ -1923,7 +2046,7 @@ load_end:
                     ret += ", ";
                     ret += s_name;
                     ret += ", ";
-                    ret += s_value;
+                    add_value(ret, named, s_value);
                     ret += ")\n";
                 }
                 if (s_values.size() > 0)
@@ -1942,7 +2065,7 @@ load_end:
                             ret += ",\n                  ";
                         else
                             ret += ", ";
-                        ret += v;
+                        add_value(ret, named, v);
                     }
                     ret += ")\n";
                 }

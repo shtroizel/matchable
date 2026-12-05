@@ -19,7 +19,8 @@ namespace matchable
         io_error,
         cyclic_dependencies,
         name_not_a_string,
-        empty_name
+        empty_name,
+        value_not_a_variant
     );
     MATCHABLE(save__content, generated_matchable, matchables);
     MATCHABLE(save__grow_mode, wrap, always);
@@ -46,6 +47,9 @@ namespace matchable
         std::vector<MatchableVariant> const & variants() const;
         void variants_starting_with(std::string const & prefix, std::vector<std::string> & result);
         bool has_variant(std::string const & variant_name);
+        // a property of type X::Type, X a matchable of the same maker, takes names of X's variants as its
+        // values: a header gets X::name::grab() for each, and the text form the name, or the string it
+        // escapes where X's names are strings. The values of any other property are C++ expressions
         bool add_property(std::string const & property_type, std::string const & property_name);
         set_property_status::Type set_property(
             std::string const & variant,

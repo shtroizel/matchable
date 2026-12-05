@@ -1,4 +1,5 @@
-// compiles the header generate.cpp saved during the build and checks the order its sort key gives
+// compiles the header generate.cpp saved during the build and checks the order its sort key gives and
+// the variants its links name
 #include <string>
 #include <vector>
 
@@ -32,6 +33,17 @@ int main()
 
     std::vector<std::string> const plain{"Apple", "Banana", "apple", "banana"};
     TEST_EQ(ok, names_by_string<Plain::Type>() == plain, true);
+
+    Linked::Type const give_up = Linked::esc_give_spc_up::grab();
+    TEST_EQ(ok, give_up.as_syn(), give_up);
+    TEST_EQ(ok, (int) give_up.as_syn_vect().size(), 40);
+    for (int i = 0; i < (int) give_up.as_syn_vect().size(); ++i)
+        TEST_EQ(ok, give_up.as_syn_vect()[i], Linked::from_string("w " + std::to_string(i)));
+    TEST_EQ(ok, Linked::from_string("w 39").is_nil(), false);
+    TEST_EQ(ok, Linked::from_string("w 0").as_syn().is_nil(), true);
+    TEST_EQ(ok, give_up.as_fruit(), Plain::Banana::grab());
+    std::vector<Plain::Type> const fruit{Plain::banana::grab(), Plain::Apple::grab()};
+    TEST_EQ(ok, give_up.as_fruit_vect() == fruit, true);
 
     return ok();
 }

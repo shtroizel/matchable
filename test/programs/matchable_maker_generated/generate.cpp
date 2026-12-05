@@ -34,6 +34,24 @@ int main(int argc, char ** argv)
     for (auto const & w : {"apple", "Apple", "Banana", "banana"})
         plain->add_variant(w);
 
+    // values of a property of a matchable's type are variant names, written as grab() calls: of the type
+    // itself, more of them than one line holds, and of a type that comes after it by name
+    auto linked = mm.grab("Linked");
+    linked->names_are_strings = true;
+    linked->add_property("Linked::Type", "syn");
+    linked->add_property("Plain::Type", "fruit");
+    std::vector<std::string> numbered;
+    for (int i = 0; i < 40; ++i)
+    {
+        numbered.push_back("esc_" + matchable::escapable::escape_all("w " + std::to_string(i)));
+        linked->add_variant(numbered.back());
+    }
+    linked->add_variant("esc_give_spc_up");
+    linked->set_property("esc_give_spc_up", "syn", "esc_give_spc_up");
+    linked->set_propertyvect("esc_give_spc_up", "syn", numbered);
+    linked->set_property("esc_give_spc_up", "fruit", "Banana");
+    linked->set_propertyvect("esc_give_spc_up", "fruit", {"banana", "Apple"});
+
     matchable::save__content::Flags const content{matchable::save__content::matchables::grab()};
     auto const status = mm.save_as(argv[1], content, matchable::save__grow_mode::wrap::grab());
     return status == matchable::save__status::success::grab() ? 0 : 1;

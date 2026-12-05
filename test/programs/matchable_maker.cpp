@@ -82,7 +82,7 @@ int main()
         mm.grab("Color")->add_variant("red");
         mm.grab("Car")->add_property("Color::Type", "paint");
         mm.grab("Car")->add_variant("sedan");
-        mm.grab("Car")->set_property("sedan", "paint", "Color::red::grab()");
+        mm.grab("Car")->set_property("sedan", "paint", "red");
         std::filesystem::path const path = dir / "dependency.h";
         TEST_EQ(ok, mm.save_as(path.string(), {matchable::save__content::matchables::grab()}, wrap),
                 matchable::save__status::success::grab());

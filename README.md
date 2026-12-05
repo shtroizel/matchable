@@ -319,6 +319,12 @@ the other and back comes back byte for byte. An attribute's key and a property's
 at least one character: save_as() and save_as_text() return save__status::empty_name for an empty one, and
 load() takes a file that spells one as a syntax error.
 
+A value is a C++ expression, which a header takes as it is. A property of type X::Type, where X is a
+matchable of the same maker, takes the names of X's variants as its values, `red` for a property of type
+Color::Type: save_as() writes Color::red::grab(), the text form holds the name, and load() reads either
+back as the name. Both saves return save__status::value_not_a_variant for a value that names no variant
+of X, so a link in a saved header always names a declared variant.
+
 #### The header form
 save_as(filename, content, mode) writes a header that includes matchable.h, matchable_fwd.h and each of
 MatchableMaker::includes, then the content asked for:
@@ -357,7 +363,8 @@ gaff sail  pos[]=0,1  count=79
   and `property[]=a,b,c` for a vector of values, each after two or more spaces. One space alone is part
   of the name or the value it stands in, so values can be lined up by hand with more spaces
 * in a matchable marked names strings, each variant name is the string it escapes, "gaff sail" for
-  esc_gaff_spc_sail
+  esc_gaff_spc_sail, and so is each value of a property of that matchable's type, as in
+  `syn[]=gaff sail,around`
 * a backslash keeps the next character as it is, and \s, \t, \n and \r stand for a space, a tab and
   line ends. Commas in a vector's values, spaces in an attribute's key and a variant name whose line would
   read as another kind each take one in front
