@@ -119,7 +119,7 @@ int main()
             "\\include  count=1\n"
             "names\n"
         };
-        std::filesystem::path const path = dir / "tiny.txt";
+        std::filesystem::path const path = dir / "tiny";
         TEST_EQ(ok, mm.save_as_text(path.string()), saved);
         TEST_EQ(ok, slurp(path), expected);
 
@@ -137,7 +137,7 @@ int main()
         TEST_EQ(ok, back.grab("Color")->names_are_strings, false);
         TEST_EQ(ok, names(*back.grab("Color")), std::string{"red\n"});
 
-        std::filesystem::path const again = dir / "tiny_again.txt";
+        std::filesystem::path const again = dir / "tiny_again";
         TEST_EQ(ok, back.save_as_text(again.string()), saved);
         TEST_EQ(ok, slurp(again), expected);
 
@@ -149,7 +149,7 @@ int main()
         TEST_EQ(ok, from_header.attributes == mm.attributes, true);
         TEST_EQ(ok, from_header.grab("Word")->names_are_strings, true);
         TEST_EQ(ok, from_header.grab("Color")->names_are_strings, false);
-        std::filesystem::path const text_from_header = dir / "tiny_from_header.txt";
+        std::filesystem::path const text_from_header = dir / "tiny_from_header";
         TEST_EQ(ok, from_header.save_as_text(text_from_header.string()), saved);
         TEST_EQ(ok, slurp(text_from_header), expected);
     }
@@ -203,7 +203,7 @@ int main()
             matchable::MatchableMaker from_header;
             TEST_EQ(ok, from_header.load(header.string()), loaded);
             from_header.grab("Word")->names_are_strings = strings_mark;
-            std::filesystem::path const text = dir / "round_trip.txt";
+            std::filesystem::path const text = dir / "round_trip";
             TEST_EQ(ok, from_header.save_as_text(text.string()), saved);
             std::string const text_text = slurp(text);
             TEST_EQ(ok, text_text.find("\ngaff sail  pos[]=") != std::string::npos, strings_mark);
@@ -221,7 +221,7 @@ int main()
             std::filesystem::path const header_again = dir / "round_trip_again.h";
             TEST_EQ(ok, from_text.save_as(header_again.string(), content, wrap), saved);
             TEST_EQ(ok, slurp(header_again) == marked_text, true);
-            std::filesystem::path const text_again = dir / "round_trip_again.txt";
+            std::filesystem::path const text_again = dir / "round_trip_again";
             TEST_EQ(ok, from_text.save_as_text(text_again.string()), saved);
             TEST_EQ(ok, slurp(text_again) == text_text, true);
         }
@@ -266,7 +266,7 @@ int main()
         w->set_property("esc_tabbed", "note", "\tone\t\ttwo \t ");
         expected += "tabbed  note=\\tone\\t\\ttwo \\t\\s\n";
 
-        std::filesystem::path const path = dir / "spaces.txt";
+        std::filesystem::path const path = dir / "spaces";
         TEST_EQ(ok, mm.save_as_text(path.string()), saved);
         TEST_EQ(ok, slurp(path), expected);
 
@@ -275,7 +275,7 @@ int main()
         TEST_EQ(ok, back.attributes == mm.attributes, true);
         TEST_EQ(ok, names(*back.grab("Word")), names(*w));
         TEST_EQ(ok, same_values(*back.grab("Word"), *w), true);
-        std::filesystem::path const again = dir / "spaces_again.txt";
+        std::filesystem::path const again = dir / "spaces_again";
         TEST_EQ(ok, back.save_as_text(again.string()), saved);
         TEST_EQ(ok, slurp(again), expected);
     }
@@ -286,7 +286,7 @@ int main()
         m->names_are_strings = true;
         m->add_variant("esc_fine");
         m->add_variant("plain");
-        std::filesystem::path const path = dir / "not_a_string.txt";
+        std::filesystem::path const path = dir / "not_a_string";
         TEST_EQ(ok, mm.save_as_text(path.string()), matchable::save__status::name_not_a_string::grab());
         TEST_EQ(ok, std::filesystem::exists(path), false);
 
@@ -295,7 +295,7 @@ int main()
             m->names_are_strings = false;
             TEST_EQ(ok, mm.save_as_text("/dev/full"), matchable::save__status::io_error::grab());
         }
-        TEST_EQ(ok, mm.save_as_text((dir / "missing" / "x.txt").string()),
+        TEST_EQ(ok, mm.save_as_text((dir / "missing" / "x").string()),
                 matchable::save__status::io_error::grab());
     }
 
@@ -314,7 +314,7 @@ int main()
             "attribute note \\s\n"
             "matchable\n"
         };
-        std::filesystem::path const path = dir / "empty.txt";
+        std::filesystem::path const path = dir / "empty";
         TEST_EQ(ok, mm.save_as_text(path.string()), saved);
         TEST_EQ(ok, slurp(path), expected);
 
@@ -324,7 +324,7 @@ int main()
         TEST_EQ(ok, back.attributes == mm.attributes, true);
         TEST_EQ(ok, (int) back.matchables.size(), 1);
         TEST_EQ(ok, (int) back.matchables.count(""), 1);
-        std::filesystem::path const again = dir / "empty_again.txt";
+        std::filesystem::path const again = dir / "empty_again";
         TEST_EQ(ok, back.save_as_text(again.string()), saved);
         TEST_EQ(ok, slurp(again), expected);
     }
@@ -337,7 +337,7 @@ int main()
         matchable::save__content::Flags const generated{
             matchable::save__content::generated_matchable::grab()
         };
-        std::filesystem::path const path = dir / "empty_name.txt";
+        std::filesystem::path const path = dir / "empty_name";
         std::filesystem::path const header = dir / "empty_name.h";
 
         matchable::MatchableMaker no_key;
@@ -377,7 +377,7 @@ int main()
     }
 
     {
-        std::filesystem::path const path = dir / "hand_written.txt";
+        std::filesystem::path const path = dir / "hand_written";
         spit(path, "# matchable text 1  \r\n# a comment\r\n\r\nattribute made by hand   \r\n"
                    "attribute   source     Moby  Project\r\n"
                    "attribute two\\ words    gap\r\n"
@@ -418,7 +418,7 @@ int main()
         TEST_EQ(ok, names(*mm.grab("A")),
                 std::string{"esc_x\nesc_wide\nesc_trailing\nesc_one\nesc_alone\nesc_y_spc_n_eq_6\nesc_\n"
                             "esc_z\n"});
-        std::filesystem::path const again = dir / "hand_written_again.txt";
+        std::filesystem::path const again = dir / "hand_written_again";
         TEST_EQ(ok, mm.save_as_text(again.string()), saved);
         std::string const expected{
             "# matchable text 1\n"
@@ -450,7 +450,7 @@ int main()
     }
 
     {
-        std::filesystem::path const path = dir / "bad.txt";
+        std::filesystem::path const path = dir / "bad";
         auto const load_of = [&](std::string const & text)
         {
             spit(path, text);
@@ -524,7 +524,7 @@ int main()
     {
         // spaces a value may hold: \s or an escaped space at its edges, plain ones inside, and next to
         // the commas of a value that is no vector
-        std::filesystem::path const path = dir / "edges.txt";
+        std::filesystem::path const path = dir / "edges";
         spit(path, "# matchable text 1\nmatchable A\n  property std::string n\n"
                    "x  n=\\s1\\s  n[]=\\s1,2\\s,3 4,\\s\n"
                    "y  n=a, b ,c  n[]=\\ 1,2\\ ,3\\\\\n"
@@ -545,7 +545,7 @@ int main()
         m->get_property("z", "n", value);
         TEST_EQ(ok, value, std::string{"a = b"});
 
-        std::filesystem::path const again = dir / "edges_again.txt";
+        std::filesystem::path const again = dir / "edges_again";
         TEST_EQ(ok, mm.save_as_text(again.string()), saved);
         std::string const expected{
             "# matchable text 1\n"

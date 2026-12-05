@@ -173,7 +173,7 @@ def timed_build(use_clang, debug, minimal, jobs, per_file=None):
     cmake_cmd = ['cmake']
     if per_file is not None:
         write_file(build_dir + '/launcher.py', launcher_content)
-        launcher = [sys.executable, build_dir + '/launcher.py', build_dir + '/compile_times.txt']
+        launcher = [sys.executable, build_dir + '/launcher.py', build_dir + '/compile_times']
         cmake_cmd.append('-DCMAKE_CXX_COMPILER_LAUNCHER=' + ';'.join(launcher))
 
     if use_clang:
@@ -209,7 +209,7 @@ def timed_build(use_clang, debug, minimal, jobs, per_file=None):
     end = time.time()
     cpu = cpu_seconds() - cpu_start
     if per_file is not None and return_code == 0:
-        with open(build_dir + '/compile_times.txt') as f:
+        with open(build_dir + '/compile_times') as f:
             for line in f:
                 name, seconds = line.split()
                 per_file[name] = float(seconds)

@@ -100,7 +100,7 @@ int main()
         if (!ok.ok)
             return;
 
-        std::filesystem::path const text = dir / "saved.txt";
+        std::filesystem::path const text = dir / "saved";
         TEST_EQ(ok, loaded.save_as_text(text.string()), matchable::save__status::success::grab());
         std::string const text_text = slurp(text);
         TEST_EQ(ok, (int) std::count(text_text.begin(), text_text.end(), '\n'), count + 5);
@@ -121,7 +121,7 @@ int main()
         matchable::Matchable * p = plain.grab("Plain");
         for (int i = 0; i < plain_count; ++i)
             p->add_variant("p" + std::to_string(i));
-        std::filesystem::path const plain_text = dir / "plain.txt";
+        std::filesystem::path const plain_text = dir / "plain";
         TEST_EQ(ok, plain.save_as_text(plain_text.string()), matchable::save__status::success::grab());
         matchable::MatchableMaker plain_loaded;
         TEST_EQ(ok, plain_loaded.load(plain_text.string()), matchable::load__status::success::grab());
