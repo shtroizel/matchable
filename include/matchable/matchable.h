@@ -2235,8 +2235,31 @@ namespace matchable
             if (unescaped.substr(0, 4) == "esc_")
                 unescaped.erase(0, 4);
 
+            // the codes that stand in the string, each from one underscore to the next. No other code is
+            // found below: a replacement puts a symbol between its neighbors, and no code holds a symbol
+            std::vector<size_t> found;
+            for (size_t at = unescaped.find('_'); at != std::string::npos;)
+            {
+                size_t const next = unescaped.find('_', at + 1);
+                if (next == std::string::npos)
+                    break;
+
+                for (size_t i = 0; i < code_symbol_pairs().size(); ++i)
+                {
+                    std::string const & code = code_symbol_pairs()[i].first;
+                    if (code.size() == next - at + 1 && unescaped.compare(at, code.size(), code) == 0)
+                    {
+                        found.push_back(i);
+                        break;
+                    }
+                }
+                at = next;
+            }
+            std::sort(found.begin(), found.end());
+            found.erase(std::unique(found.begin(), found.end()), found.end());
+
             size_t index = 0;
-            for (size_t i = 0; i < code_symbol_pairs().size(); ++i)
+            for (size_t i : found)
             {
                 std::string const & code = code_symbol_pairs()[i].first;
                 std::string const & symbol = code_symbol_pairs()[i].second;

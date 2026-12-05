@@ -51,6 +51,9 @@ Each release is tagged vX.Y.Z.
   Without MATCHABLE_OMIT_BY_INDEX, variants() and operator< keep declaration order
 - Variant destructors are trivial and protected instead of virtual, and variant classes are final.
   Variants are still destroyed through shared_ptr
+- escapable::unescape_all() goes over the string once to find the codes it holds and replaces only those,
+  where it searched the string for each of the 160 codes. Its results are the same. Each variant calls
+  it for its first as_string(), and MatchableMaker for each name it reads as a string
 
 ### Removed
 - matchable::str_lt_str(). Compare names with std::string's operator< instead
