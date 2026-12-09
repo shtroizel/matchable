@@ -375,6 +375,9 @@ gaff sail  pos[]=0,1  count=79
   ends with. It stops, naming the line, at a tab on any line of the file, a comment's too, and at a
   plain space at the edge of a value, as in `count= 79` or `pos[]=0, 1`: write \t for a tab and \s for a
   space that belongs there
+* a matchable has each variant once: load() stops, naming the line and the variant, at a line whose
+  name the matchable already has, from an earlier line, from another file read into the same maker or
+  from add_variant(). Two matchables may each have a variant of one name
 
 Example: test/programs/matchable_maker_text.cpp
 

@@ -26,8 +26,8 @@ Each release is tagged vX.Y.Z.
 - MatchableMaker: a text form, one variant per line with its values, each after two spaces. \s stands for
   a space at an edge or after another space, so the text holds no tab and no line ends in a space, and
   load() stops at a tab on any line and at a plain space at the edge of a value, which only an edit by
-  hand leaves there. The
-  lines above the variants hold one space between their parts, and more spaces there read as that one.
+  hand leaves there, and at a line that names a variant the matchable already has. The lines above the
+  variants hold one space between their parts, and more spaces there read as that one.
   save_as_text() writes it, and load() reads either form. MatchableMaker::attributes holds keys and
   values for the whole file, and Matchable::names_are_strings writes each variant name as the string it
   escapes, "gaff sail" for esc_gaff_spc_sail. Either form saved in the other and back comes back byte

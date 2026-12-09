@@ -1771,7 +1771,7 @@ load_end:
     {
         Matchable * m{nullptr};
         bool variants_started{false};
-        char const * error{nullptr};
+        std::string error;
 
         // the line being read runs from begin to end, without the spaces it ends with, its first word to
         // the first space, and its value from after the spaces that follow the word
@@ -1793,6 +1793,12 @@ load_end:
             if (m->names_are_strings && !name_of_string(name))
             {
                 error = "a string that no variant name gives back";
+                return;
+            }
+            if (m->has_variant(name))
+            {
+                error = "the variant " + text.substr(begin, field_end - begin) +
+                        ", which the matchable already has";
                 return;
             }
             m->add_variant(name);
@@ -1897,12 +1903,12 @@ load_end:
         int line_number{0};
         for (bool const declaring : {true, false})
         {
-            if (nullptr != error)
+            if (!error.empty())
                 break;
             m = nullptr;
             variants_started = false;
             line_number = 0;
-            for (size_t next = 0; next < text.size() && nullptr == error;)
+            for (size_t next = 0; next < text.size() && error.empty();)
             {
                 begin = next;
                 end = std::min(text.find('\n', begin), text.size());
@@ -1950,7 +1956,7 @@ load_end:
             }
         }
 
-        if (nullptr != error)
+        if (!error.empty())
         {
             std::cout << "Error loading the text form, line " << line_number << ": " << error << std::endl;
             return load__status::syntax_error::grab();

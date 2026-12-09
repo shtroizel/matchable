@@ -519,6 +519,46 @@ int main()
         TEST_EQ(ok, load_of(a + "x  n[]=1\\\\ ,2\n"), syntax_error);
         TEST_EQ(ok, load_of(a + "x  n=1  n[]=1,2 ,3\n"), syntax_error);
         TEST_EQ(ok, load_of(a + "x  n=1\ny  n[]=1,2\nz  n[]=1, 2\n"), syntax_error);
+
+        // a variant the matchable already has from an earlier line, however each line spells it; two
+        // matchables may each have a variant of one name
+        TEST_EQ(ok, load_of(a + "x\ny  n=1\nx  n=2\n"), syntax_error);
+        TEST_EQ(ok, load_of(start + "matchable A\nx\nx\n"), syntax_error);
+        TEST_EQ(ok, load_of(start + "matchable A\n  names strings\na b\nc\na\\sb\n"), syntax_error);
+        TEST_EQ(ok, load_of(start + "matchable A\nx\nmatchable B\ny\nmatchable A\nx\n"), syntax_error);
+        TEST_EQ(ok, load_of(start + "matchable A\nx\nmatchable B\nx\nmatchable A\ny\n"), loaded);
+    }
+
+    {
+        // a matchable has each variant once, wherever the first one came from: a second file read into
+        // the same maker may give the matchable more variants, and a line of it that names one the
+        // matchable already has is refused, as is one that names a variant add_variant() gave. The
+        // error names the line and the variant as the line spells it, and the variant keeps its values
+        std::filesystem::path const first = dir / "named_once";
+        std::filesystem::path const second = dir / "named_once_more";
+        std::string const a{"# matchable text 1\nmatchable A\n  names strings\n  property int n\n"};
+        spit(first, a + "x  n=1\ngaff sail  n=2\n");
+        spit(second, a + "z\n");
+        matchable::MatchableMaker mm;
+        TEST_EQ(ok, mm.load(first.string()), loaded);
+        TEST_EQ(ok, mm.load(second.string()), loaded);
+        TEST_EQ(ok, names(*mm.grab("A")), std::string{"esc_x\nesc_gaff_spc_sail\nesc_z\n"});
+
+        spit(second, a + "w\ngaff\\ssail  n=3\n");
+        std::ostringstream printed;
+        std::streambuf * const to_cout = std::cout.rdbuf(printed.rdbuf());
+        auto const named_again = mm.load(second.string());
+        mm.grab("A")->add_variant("esc_added");
+        spit(second, a + "added\n");
+        auto const added_before = mm.load(second.string());
+        std::cout.rdbuf(to_cout);
+        TEST_EQ(ok, named_again, syntax_error);
+        TEST_EQ(ok, added_before, syntax_error);
+        std::string const said{"line 6: the variant gaff\\ssail, which the matchable already has"};
+        TEST_EQ(ok, printed.str().find(said) != std::string::npos, true);
+        std::string value;
+        mm.grab("A")->get_property("esc_gaff_spc_sail", "n", value);
+        TEST_EQ(ok, value, std::string{"2"});
     }
 
     {
@@ -626,12 +666,18 @@ int main()
         for (auto const & line : header_lines)
             TEST_EQ(ok, header_text.find(line) != std::string::npos, true);
 
-        // either form loads back to the names, and a second load of the file leaves them as they are
+        // either form loads back to the names. A second load of the header leaves them as they are; a
+        // second load of the text names each variant again and is refused
         for (auto const & file : {text, header})
         {
             matchable::MatchableMaker back;
             for (int load = 0; load < 2; ++load)
             {
+                if (load == 1 && file == text)
+                {
+                    TEST_EQ(ok, back.load(file.string()), syntax_error);
+                    break;
+                }
                 TEST_EQ(ok, back.load(file.string()), loaded);
                 TEST_EQ(ok, same_values(*back.grab("Word"), *word), true);
                 std::filesystem::path const again = dir / "links_again";
@@ -826,7 +872,7 @@ int main()
         std::ostringstream printed;
         std::streambuf * const to_cout = std::cout.rdbuf(printed.rdbuf());
         auto const declared = load_of(declarations + "  kind strings\n" + sedan + paints);
-        auto const linked = load_of(declarations + sedan + "sedan  paint=_spc_\n" + paints);
+        auto const linked = load_of(declarations + sedan + "coupe  paint=_spc_\n" + paints);
         std::cout.rdbuf(to_cout);
         TEST_EQ(ok, declared, syntax_error);
         TEST_EQ(ok, linked, syntax_error);
