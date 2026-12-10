@@ -335,7 +335,9 @@ In wrap mode each matchable is declared, with MATCHABLE_SORTKEY before it when i
 grows past its first 16 variants with GROW_MATCHABLE. In always mode every matchable only grows, for types
 declared elsewhere. MatchableMaker::attributes are written as MATCHABLE_ATTRIBUTE("key", "value") lines
 and the strings mark as MATCHABLE_NAMES_STRINGS(type); both declare nothing and are there for load().
-load() reads the headers save_as() writes in wrap mode.
+load() reads the headers save_as() writes in wrap mode. A matchable has each variant once: load() takes a
+header that declares a variant its matchable already has as a syntax error, as it does a line of the
+text form, and says which variant.
 
 #### The text form
 save_as_text() writes UTF-8 text, one item per line, with two spaces before each value:

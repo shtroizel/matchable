@@ -1005,6 +1005,24 @@ save_cleanup:
         char quote{0};
         bool escaped{false};
 
+        // gives a matchable the variants a line declares, its arguments from first on; a matchable has
+        // each variant once
+        auto const declare =
+            [&](Matchable * m, size_t first)
+            {
+                for (size_t i = first; i < args.size(); ++i)
+                {
+                    if (m->has_variant(args[i]))
+                    {
+                        std::cout << "Error loading " << keyword << "(): the variant " << args[i]
+                                  << ", which " << m->name << " already has" << std::endl;
+                        ret = load__status::syntax_error::grab();
+                        return;
+                    }
+                    m->add_variant(args[i]);
+                }
+            };
+
         // loop over header file containing matchable keywords character by character
         while (true)
         {
@@ -1155,8 +1173,7 @@ save_cleanup:
                             return;
                         }
                         auto m = grab(args[0]);
-                        for (int i = 1; i < (int) args.size(); ++i)
-                            m->add_variant(args[i]);
+                        declare(m, 1);
                     }},
 
                 {MatchableKeyword::esc_PROPERTYx1_MATCHABLE::grab(),
@@ -1170,8 +1187,7 @@ save_cleanup:
                         }
                         auto m = grab(args[2]);
                         m->add_property(args[0], args[1]);
-                        for (int i = 3; i < (int) args.size(); ++i)
-                            m->add_variant(args[i]);
+                        declare(m, 3);
                     }},
 
                 {MatchableKeyword::esc_PROPERTYx2_MATCHABLE::grab(),
@@ -1186,8 +1202,7 @@ save_cleanup:
                         auto m = grab(args[4]);
                         m->add_property(args[0], args[1]);
                         m->add_property(args[2], args[3]);
-                        for (int i = 5; i < (int) args.size(); ++i)
-                            m->add_variant(args[i]);
+                        declare(m, 5);
                     }},
 
                 {MatchableKeyword::esc_PROPERTYx3_MATCHABLE::grab(),
@@ -1203,8 +1218,7 @@ save_cleanup:
                         m->add_property(args[0], args[1]);
                         m->add_property(args[2], args[3]);
                         m->add_property(args[4], args[5]);
-                        for (int i = 7; i < (int) args.size(); ++i)
-                            m->add_variant(args[i]);
+                        declare(m, 7);
                     }},
 
                 {MatchableKeyword::esc_PROPERTYx4_MATCHABLE::grab(),
@@ -1221,8 +1235,7 @@ save_cleanup:
                         m->add_property(args[2], args[3]);
                         m->add_property(args[4], args[5]);
                         m->add_property(args[6], args[7]);
-                        for (int i = 9; i < (int) args.size(); ++i)
-                            m->add_variant(args[i]);
+                        declare(m, 9);
                     }},
 
                 {MatchableKeyword::esc_PROPERTYx5_MATCHABLE::grab(),
@@ -1240,8 +1253,7 @@ save_cleanup:
                         m->add_property(args[4], args[5]);
                         m->add_property(args[6], args[7]);
                         m->add_property(args[8], args[9]);
-                        for (int i = 11; i < (int) args.size(); ++i)
-                            m->add_variant(args[i]);
+                        declare(m, 11);
                     }},
 
                 {MatchableKeyword::esc_PROPERTYx6_MATCHABLE::grab(),
@@ -1260,8 +1272,7 @@ save_cleanup:
                         m->add_property(args[6], args[7]);
                         m->add_property(args[8], args[9]);
                         m->add_property(args[10], args[11]);
-                        for (int i = 13; i < (int) args.size(); ++i)
-                            m->add_variant(args[i]);
+                        declare(m, 13);
                     }},
 
                 {MatchableKeyword::esc_PROPERTYx7_MATCHABLE::grab(),
@@ -1281,8 +1292,7 @@ save_cleanup:
                         m->add_property(args[8], args[9]);
                         m->add_property(args[10], args[11]);
                         m->add_property(args[12], args[13]);
-                        for (int i = 15; i < (int) args.size(); ++i)
-                            m->add_variant(args[i]);
+                        declare(m, 15);
                     }},
 
                 {MatchableKeyword::esc_PROPERTYx8_MATCHABLE::grab(),
@@ -1303,8 +1313,7 @@ save_cleanup:
                         m->add_property(args[10], args[11]);
                         m->add_property(args[12], args[13]);
                         m->add_property(args[14], args[15]);
-                        for (int i = 17; i < (int) args.size(); ++i)
-                            m->add_variant(args[i]);
+                        declare(m, 17);
                     }},
 
                 {MatchableKeyword::esc_PROPERTYx9_MATCHABLE::grab(),
@@ -1326,8 +1335,7 @@ save_cleanup:
                         m->add_property(args[12], args[13]);
                         m->add_property(args[14], args[15]);
                         m->add_property(args[16], args[17]);
-                        for (int i = 19; i < (int) args.size(); ++i)
-                            m->add_variant(args[i]);
+                        declare(m, 19);
                     }},
 
                 {MatchableKeyword::esc_PROPERTYx10_MATCHABLE::grab(),
@@ -1350,8 +1358,7 @@ save_cleanup:
                         m->add_property(args[14], args[15]);
                         m->add_property(args[16], args[17]);
                         m->add_property(args[18], args[19]);
-                        for (int i = 21; i < (int) args.size(); ++i)
-                            m->add_variant(args[i]);
+                        declare(m, 21);
                     }},
 
                 {MatchableKeyword::esc_PROPERTYx10_MATCHABLE::grab(),
@@ -1374,8 +1381,7 @@ save_cleanup:
                         m->add_property(args[14], args[15]);
                         m->add_property(args[16], args[17]);
                         m->add_property(args[18], args[19]);
-                        for (int i = 21; i < (int) args.size(); ++i)
-                            m->add_variant(args[i]);
+                        declare(m, 21);
                     }},
 
                 {MatchableKeyword::esc_PROPERTYx11_MATCHABLE::grab(),
@@ -1399,8 +1405,7 @@ save_cleanup:
                         m->add_property(args[16], args[17]);
                         m->add_property(args[18], args[19]);
                         m->add_property(args[20], args[21]);
-                        for (int i = 23; i < (int) args.size(); ++i)
-                            m->add_variant(args[i]);
+                        declare(m, 23);
                     }},
 
                 {MatchableKeyword::esc_PROPERTYx12_MATCHABLE::grab(),
@@ -1425,8 +1430,7 @@ save_cleanup:
                         m->add_property(args[18], args[19]);
                         m->add_property(args[20], args[21]);
                         m->add_property(args[22], args[23]);
-                        for (int i = 25; i < (int) args.size(); ++i)
-                            m->add_variant(args[i]);
+                        declare(m, 25);
                     }},
 
                 {MatchableKeyword::esc_PROPERTYx13_MATCHABLE::grab(),
@@ -1452,8 +1456,7 @@ save_cleanup:
                         m->add_property(args[20], args[21]);
                         m->add_property(args[22], args[23]);
                         m->add_property(args[24], args[25]);
-                        for (int i = 27; i < (int) args.size(); ++i)
-                            m->add_variant(args[i]);
+                        declare(m, 27);
                     }},
 
                 {MatchableKeyword::esc_PROPERTYx14_MATCHABLE::grab(),
@@ -1480,8 +1483,7 @@ save_cleanup:
                         m->add_property(args[22], args[23]);
                         m->add_property(args[24], args[25]);
                         m->add_property(args[26], args[27]);
-                        for (int i = 29; i < (int) args.size(); ++i)
-                            m->add_variant(args[i]);
+                        declare(m, 29);
                     }},
 
                 {MatchableKeyword::esc_PROPERTYx15_MATCHABLE::grab(),
@@ -1509,8 +1511,7 @@ save_cleanup:
                         m->add_property(args[24], args[25]);
                         m->add_property(args[26], args[27]);
                         m->add_property(args[28], args[29]);
-                        for (int i = 31; i < (int) args.size(); ++i)
-                            m->add_variant(args[i]);
+                        declare(m, 31);
                     }},
 
                 {MatchableKeyword::esc_PROPERTYx16_MATCHABLE::grab(),
@@ -1539,8 +1540,7 @@ save_cleanup:
                         m->add_property(args[26], args[27]);
                         m->add_property(args[28], args[29]);
                         m->add_property(args[30], args[31]);
-                        for (int i = 33; i < (int) args.size(); ++i)
-                            m->add_variant(args[i]);
+                        declare(m, 33);
                     }},
 
                 {MatchableKeyword::esc_PROPERTYx17_MATCHABLE::grab(),
@@ -1570,8 +1570,7 @@ save_cleanup:
                         m->add_property(args[28], args[29]);
                         m->add_property(args[30], args[31]);
                         m->add_property(args[32], args[33]);
-                        for (int i = 35; i < (int) args.size(); ++i)
-                            m->add_variant(args[i]);
+                        declare(m, 35);
                     }},
 
                 {MatchableKeyword::esc_PROPERTYx18_MATCHABLE::grab(),
@@ -1602,8 +1601,7 @@ save_cleanup:
                         m->add_property(args[30], args[31]);
                         m->add_property(args[32], args[33]);
                         m->add_property(args[34], args[35]);
-                        for (int i = 37; i < (int) args.size(); ++i)
-                            m->add_variant(args[i]);
+                        declare(m, 37);
                     }},
 
                 {MatchableKeyword::esc_PROPERTYx19_MATCHABLE::grab(),
@@ -1635,8 +1633,7 @@ save_cleanup:
                         m->add_property(args[32], args[33]);
                         m->add_property(args[34], args[35]);
                         m->add_property(args[36], args[37]);
-                        for (int i = 39; i < (int) args.size(); ++i)
-                            m->add_variant(args[i]);
+                        declare(m, 39);
                     }},
 
                 {MatchableKeyword::esc_PROPERTYx20_MATCHABLE::grab(),
@@ -1669,8 +1666,7 @@ save_cleanup:
                         m->add_property(args[34], args[35]);
                         m->add_property(args[36], args[37]);
                         m->add_property(args[38], args[39]);
-                        for (int i = 41; i < (int) args.size(); ++i)
-                            m->add_variant(args[i]);
+                        declare(m, 41);
                     }},
 
                 {MatchableKeyword::esc_PROPERTYx21_MATCHABLE::grab(),
@@ -1704,8 +1700,7 @@ save_cleanup:
                         m->add_property(args[36], args[37]);
                         m->add_property(args[38], args[39]);
                         m->add_property(args[40], args[41]);
-                        for (int i = 43; i < (int) args.size(); ++i)
-                            m->add_variant(args[i]);
+                        declare(m, 43);
                     }},
 
                 {MatchableKeyword::esc_GROW_MATCHABLE::grab(),
@@ -1718,8 +1713,7 @@ save_cleanup:
                             return;
                         }
                         auto m = grab(args[0]);
-                        for (int i = 1; i < (int) args.size(); ++i)
-                            m->add_variant(args[i]);
+                        declare(m, 1);
                     }},
 
                 {MatchableKeyword::esc_MATCHABLE_VARIANT_PROPERTY_VALUE::grab(),

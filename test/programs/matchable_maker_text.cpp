@@ -509,6 +509,23 @@ int main()
                 syntax_error);
         TEST_EQ(ok, load_of(start + "matchable A\n  property int n\nx  n[]=1  n=2\n"), loaded);
 
+        // a header that declares a variant the matchable already has, on the line that declares the
+        // matchable, with any count of properties, or on a line that grows it; two matchables may each
+        // have a variant of one name
+        TEST_EQ(ok, load_of("MATCHABLE(A, x, y)\n"), loaded);
+        TEST_EQ(ok, load_of("MATCHABLE(A, x, y, x)\n"), syntax_error);
+        TEST_EQ(ok, load_of("MATCHABLE(A, x)\nGROW_MATCHABLE(A, y, x)\n"), syntax_error);
+        TEST_EQ(ok, load_of("MATCHABLE(A, x)\nGROW_MATCHABLE(A, y)\nGROW_MATCHABLE(A, y)\n"), syntax_error);
+        TEST_EQ(ok, load_of("MATCHABLE(A, x)\nMATCHABLE(B, x)\nGROW_MATCHABLE(A, y)\n"), loaded);
+        for (int count = 1; count <= 21; ++count)
+        {
+            std::string declared{"PROPERTYx" + std::to_string(count) + "_MATCHABLE("};
+            for (int p = 0; p < count; ++p)
+                declared += "int, p" + std::to_string(p) + ", ";
+            TEST_EQ(ok, load_of(declared + "A, x, y)\n"), loaded);
+            TEST_EQ(ok, load_of(declared + "A, x, y, x)\n"), syntax_error);
+        }
+
         // a plain space at the edge of a value comes from no save_as_text(), which writes \s there
         std::string const a{start + "matchable A\n  property int n\n"};
         TEST_EQ(ok, load_of(a + "x  n= 1\n"), syntax_error);
@@ -559,6 +576,20 @@ int main()
         std::string value;
         mm.grab("A")->get_property("esc_gaff_spc_sail", "n", value);
         TEST_EQ(ok, value, std::string{"2"});
+
+        // a header read into the same maker is refused the same way, and its error names the line's
+        // keyword, the variant and the matchable
+        std::filesystem::path const header = dir / "named_once_more.h";
+        spit(header, "GROW_MATCHABLE(A, esc_v, esc_x)\n");
+        std::ostringstream printed_of_header;
+        std::cout.rdbuf(printed_of_header.rdbuf());
+        auto const grown_again = mm.load(header.string());
+        std::cout.rdbuf(to_cout);
+        TEST_EQ(ok, grown_again, syntax_error);
+        std::string const said_of_header{"GROW_MATCHABLE(): the variant esc_x, which A already has"};
+        TEST_EQ(ok, printed_of_header.str().find(said_of_header) != std::string::npos, true);
+        mm.grab("A")->get_property("esc_x", "n", value);
+        TEST_EQ(ok, value, std::string{"1"});
     }
 
     {
@@ -666,26 +697,19 @@ int main()
         for (auto const & line : header_lines)
             TEST_EQ(ok, header_text.find(line) != std::string::npos, true);
 
-        // either form loads back to the names. A second load of the header leaves them as they are; a
-        // second load of the text names each variant again and is refused
+        // either form loads back to the names, and a second load of the file, which declares each
+        // variant again, is refused
         for (auto const & file : {text, header})
         {
             matchable::MatchableMaker back;
-            for (int load = 0; load < 2; ++load)
-            {
-                if (load == 1 && file == text)
-                {
-                    TEST_EQ(ok, back.load(file.string()), syntax_error);
-                    break;
-                }
-                TEST_EQ(ok, back.load(file.string()), loaded);
-                TEST_EQ(ok, same_values(*back.grab("Word"), *word), true);
-                std::filesystem::path const again = dir / "links_again";
-                TEST_EQ(ok, back.save_as_text(again.string()), saved);
-                TEST_EQ(ok, slurp(again), expected);
-                TEST_EQ(ok, back.save_as(again.string(), content, wrap), saved);
-                TEST_EQ(ok, slurp(again), header_text);
-            }
+            TEST_EQ(ok, back.load(file.string()), loaded);
+            TEST_EQ(ok, same_values(*back.grab("Word"), *word), true);
+            std::filesystem::path const again = dir / "links_again";
+            TEST_EQ(ok, back.save_as_text(again.string()), saved);
+            TEST_EQ(ok, slurp(again), expected);
+            TEST_EQ(ok, back.save_as(again.string(), content, wrap), saved);
+            TEST_EQ(ok, slurp(again), header_text);
+            TEST_EQ(ok, back.load(file.string()), syntax_error);
         }
 
         // both saves refuse a value that names no variant of the property's matchable, whatever is
