@@ -111,6 +111,9 @@ namespace matchable
         // either form
         save__status::Type save_as_text(std::string const & filename);
         load__status::Type load(std::string const & filename);
+        // also gives the reason a file doesn't load, naming the line in the text form, and an empty reason
+        // for a file that loads
+        load__status::Type load(std::string const & filename, std::string & error);
         std::map<std::string, Matchable *> matchables;
         // headers a saved file includes after matchable.h and matchable_fwd.h, such as one declaring a
         // sort key function
@@ -119,7 +122,7 @@ namespace matchable
         // MATCHABLE_ATTRIBUTE lines
         std::vector<std::pair<std::string, std::string>> attributes;
     private:
-        load__status::Type load_text(std::string const & text);
+        load__status::Type load_text(std::string const & text, std::string & error);
         std::string print_matchable_fwd(Matchable const & m);
         std::string print_matchable(Matchable const & m, save__grow_mode::Type mode);
         std::string print_set_property(Matchable const & m);

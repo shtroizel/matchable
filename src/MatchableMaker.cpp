@@ -973,10 +973,21 @@ save_cleanup:
 
     load__status::Type MatchableMaker::load(std::string const & filename)
     {
+        std::string error;
+        return load(filename, error);
+    }
+
+
+    load__status::Type MatchableMaker::load(std::string const & filename, std::string & error)
+    {
+        error.clear();
         FILE * f = fopen(filename.c_str(), "r");
 
         if (nullptr == f)
+        {
+            error = "can't open the file";
             return load__status::io_error::grab();
+        }
 
         {
             std::string start(text_form_start.size(), '\0');
@@ -989,8 +1000,11 @@ save_cleanup:
                 bool const read_error{ferror(f) != 0};
                 fclose(f);
                 if (read_error)
+                {
+                    error = "can't read the file";
                     return load__status::io_error::grab();
-                return load_text(text);
+                }
+                return load_text(text, error);
             }
             rewind(f);
         }
@@ -1005,6 +1019,21 @@ save_cleanup:
         char quote{0};
         bool escaped{false};
 
+        // the file has a syntax error, and the first one's reason is the one given
+        auto const refuse =
+            [&](std::string const & why)
+            {
+                if (ret == load__status::success::grab())
+                    error = why;
+                ret = load__status::syntax_error::grab();
+            };
+        auto const miscounted =
+            [&](std::string const & expected)
+            {
+                refuse(keyword.as_string() + "(), expected " + expected + " (got " +
+                       std::to_string(args.size()) + ")");
+            };
+
         // gives a matchable the variants a line declares, its arguments from first on; a matchable has
         // each variant once
         auto const declare =
@@ -1013,12 +1042,8 @@ save_cleanup:
                 for (size_t i = first; i < args.size(); ++i)
                 {
                     if (m->has_variant(args[i]))
-                    {
-                        std::cout << "Error loading " << keyword << "(): the variant " << args[i]
-                                  << ", which " << m->name << " already has" << std::endl;
-                        ret = load__status::syntax_error::grab();
-                        return;
-                    }
+                        return refuse(keyword.as_string() + "(): the variant " + args[i] + ", which " +
+                                      m->name + " already has");
                     m->add_variant(args[i]);
                 }
             };
@@ -1113,24 +1138,14 @@ save_cleanup:
                 {MatchableKeyword::esc_MATCHABLE_FWD::grab(),
                     [&](){
                         if (args.size() != 1)
-                        {
-                            std::cout << "Error loading MATCHABLE_FWD(), expected 1 arg (got "
-                                      << args.size() << ")" << std::endl;
-                            ret = load__status::syntax_error::grab();
-                            return;
-                        }
+                            return miscounted("1 arg");
                         grab(args[0]);
                     }},
 
                 {MatchableKeyword::esc_MATCHABLE_SORTKEY::grab(),
                     [&](){
                         if (args.size() != 2)
-                        {
-                            std::cout << "Error loading MATCHABLE_SORTKEY(), expected 2 args (got "
-                                      << args.size() << ")" << std::endl;
-                            ret = load__status::syntax_error::grab();
-                            return;
-                        }
+                            return miscounted("2 args");
                         grab(args[0])->sortkey = args[1];
                     }},
 
@@ -1139,12 +1154,7 @@ save_cleanup:
                         auto const is_literal = [](std::string const & arg)
                             { return arg.size() >= 2 && arg.front() == '"' && arg.back() == '"'; };
                         if (args.size() != 2 || !is_literal(args[0]) || !is_literal(args[1]))
-                        {
-                            std::cout << "Error loading MATCHABLE_ATTRIBUTE(), expected 2 string literals"
-                                      << std::endl;
-                            ret = load__status::syntax_error::grab();
-                            return;
-                        }
+                            return refuse(keyword.as_string() + "(), expected 2 string literals");
                         attributes.emplace_back(
                             unescaped(args[0], 1, args[0].size() - 1),
                             unescaped(args[1], 1, args[1].size() - 1)
@@ -1154,24 +1164,14 @@ save_cleanup:
                 {MatchableKeyword::esc_MATCHABLE_NAMES_STRINGS::grab(),
                     [&](){
                         if (args.size() != 1)
-                        {
-                            std::cout << "Error loading MATCHABLE_NAMES_STRINGS(), expected 1 arg (got "
-                                      << args.size() << ")" << std::endl;
-                            ret = load__status::syntax_error::grab();
-                            return;
-                        }
+                            return miscounted("1 arg");
                         grab(args[0])->names_are_strings = true;
                     }},
 
                 {MatchableKeyword::esc_MATCHABLE::grab(),
                     [&](){
                         if (args.size() < 1)
-                        {
-                            std::cout << "Error loading MATCHABLE(), expected >= 1 arg (got "
-                                      << args.size() << ")" << std::endl;
-                            ret = load__status::syntax_error::grab();
-                            return;
-                        }
+                            return miscounted(">= 1 arg");
                         auto m = grab(args[0]);
                         declare(m, 1);
                     }},
@@ -1179,12 +1179,7 @@ save_cleanup:
                 {MatchableKeyword::esc_PROPERTYx1_MATCHABLE::grab(),
                     [&](){
                         if (args.size() < 3)
-                        {
-                            std::cout << "Error loading PROPERTYx1_MATCHABLE(), expected >= 3 args (got "
-                                      << args.size() << ")" << std::endl;
-                            ret = load__status::syntax_error::grab();
-                            return;
-                        }
+                            return miscounted(">= 3 args");
                         auto m = grab(args[2]);
                         m->add_property(args[0], args[1]);
                         declare(m, 3);
@@ -1193,12 +1188,7 @@ save_cleanup:
                 {MatchableKeyword::esc_PROPERTYx2_MATCHABLE::grab(),
                     [&](){
                         if (args.size() < 5)
-                        {
-                            std::cout << "Error loading PROPERTYx2_MATCHABLE(), expected >= 5 args (got "
-                                      << args.size() << ")" << std::endl;
-                            ret = load__status::syntax_error::grab();
-                            return;
-                        }
+                            return miscounted(">= 5 args");
                         auto m = grab(args[4]);
                         m->add_property(args[0], args[1]);
                         m->add_property(args[2], args[3]);
@@ -1208,12 +1198,7 @@ save_cleanup:
                 {MatchableKeyword::esc_PROPERTYx3_MATCHABLE::grab(),
                     [&](){
                         if (args.size() < 7)
-                        {
-                            std::cout << "Error loading PROPERTYx3_MATCHABLE(), expected >= 7 args (got "
-                                      << args.size() << ")" << std::endl;
-                            ret = load__status::syntax_error::grab();
-                            return;
-                        }
+                            return miscounted(">= 7 args");
                         auto m = grab(args[6]);
                         m->add_property(args[0], args[1]);
                         m->add_property(args[2], args[3]);
@@ -1224,12 +1209,7 @@ save_cleanup:
                 {MatchableKeyword::esc_PROPERTYx4_MATCHABLE::grab(),
                     [&](){
                         if (args.size() < 9)
-                        {
-                            std::cout << "Error loading PROPERTYx4_MATCHABLE(), expected >= 9 args (got "
-                                      << args.size() << ")" << std::endl;
-                            ret = load__status::syntax_error::grab();
-                            return;
-                        }
+                            return miscounted(">= 9 args");
                         auto m = grab(args[8]);
                         m->add_property(args[0], args[1]);
                         m->add_property(args[2], args[3]);
@@ -1241,12 +1221,7 @@ save_cleanup:
                 {MatchableKeyword::esc_PROPERTYx5_MATCHABLE::grab(),
                     [&](){
                         if (args.size() < 11)
-                        {
-                            std::cout << "Error loading PROPERTYx5_MATCHABLE(), expected >= 11 args (got "
-                                      << args.size() << ")" << std::endl;
-                            ret = load__status::syntax_error::grab();
-                            return;
-                        }
+                            return miscounted(">= 11 args");
                         auto m = grab(args[10]);
                         m->add_property(args[0], args[1]);
                         m->add_property(args[2], args[3]);
@@ -1259,12 +1234,7 @@ save_cleanup:
                 {MatchableKeyword::esc_PROPERTYx6_MATCHABLE::grab(),
                     [&](){
                         if (args.size() < 13)
-                        {
-                            std::cout << "Error loading PROPERTYx6_MATCHABLE(), expected >= 13 args (got "
-                                      << args.size() << ")" << std::endl;
-                            ret = load__status::syntax_error::grab();
-                            return;
-                        }
+                            return miscounted(">= 13 args");
                         auto m = grab(args[12]);
                         m->add_property(args[0], args[1]);
                         m->add_property(args[2], args[3]);
@@ -1278,12 +1248,7 @@ save_cleanup:
                 {MatchableKeyword::esc_PROPERTYx7_MATCHABLE::grab(),
                     [&](){
                         if (args.size() < 15)
-                        {
-                            std::cout << "Error loading PROPERTYx7_MATCHABLE(), expected >= 15 args (got "
-                                      << args.size() << ")" << std::endl;
-                            ret = load__status::syntax_error::grab();
-                            return;
-                        }
+                            return miscounted(">= 15 args");
                         auto m = grab(args[14]);
                         m->add_property(args[0], args[1]);
                         m->add_property(args[2], args[3]);
@@ -1298,12 +1263,7 @@ save_cleanup:
                 {MatchableKeyword::esc_PROPERTYx8_MATCHABLE::grab(),
                     [&](){
                         if (args.size() < 17)
-                        {
-                            std::cout << "Error loading PROPERTYx8_MATCHABLE(), expected >= 17 args (got "
-                                      << args.size() << ")" << std::endl;
-                            ret = load__status::syntax_error::grab();
-                            return;
-                        }
+                            return miscounted(">= 17 args");
                         auto m = grab(args[16]);
                         m->add_property(args[0], args[1]);
                         m->add_property(args[2], args[3]);
@@ -1319,12 +1279,7 @@ save_cleanup:
                 {MatchableKeyword::esc_PROPERTYx9_MATCHABLE::grab(),
                     [&](){
                         if (args.size() < 19)
-                        {
-                            std::cout << "Error loading PROPERTYx9_MATCHABLE(), expected >= 19 args (got "
-                                      << args.size() << ")" << std::endl;
-                            ret = load__status::syntax_error::grab();
-                            return;
-                        }
+                            return miscounted(">= 19 args");
                         auto m = grab(args[18]);
                         m->add_property(args[0], args[1]);
                         m->add_property(args[2], args[3]);
@@ -1341,12 +1296,7 @@ save_cleanup:
                 {MatchableKeyword::esc_PROPERTYx10_MATCHABLE::grab(),
                     [&](){
                         if (args.size() < 21)
-                        {
-                            std::cout << "Error loading PROPERTYx10_MATCHABLE(), expected >= 21 args (got "
-                                      << args.size() << ")" << std::endl;
-                            ret = load__status::syntax_error::grab();
-                            return;
-                        }
+                            return miscounted(">= 21 args");
                         auto m = grab(args[20]);
                         m->add_property(args[0], args[1]);
                         m->add_property(args[2], args[3]);
@@ -1364,12 +1314,7 @@ save_cleanup:
                 {MatchableKeyword::esc_PROPERTYx10_MATCHABLE::grab(),
                     [&](){
                         if (args.size() < 21)
-                        {
-                            std::cout << "Error loading PROPERTYx10_MATCHABLE(), expected >= 21 args (got "
-                                      << args.size() << ")" << std::endl;
-                            ret = load__status::syntax_error::grab();
-                            return;
-                        }
+                            return miscounted(">= 21 args");
                         auto m = grab(args[20]);
                         m->add_property(args[0], args[1]);
                         m->add_property(args[2], args[3]);
@@ -1387,12 +1332,7 @@ save_cleanup:
                 {MatchableKeyword::esc_PROPERTYx11_MATCHABLE::grab(),
                     [&](){
                         if (args.size() < 23)
-                        {
-                            std::cout << "Error loading PROPERTYx11_MATCHABLE(), expected >= 23 args (got "
-                                      << args.size() << ")" << std::endl;
-                            ret = load__status::syntax_error::grab();
-                            return;
-                        }
+                            return miscounted(">= 23 args");
                         auto m = grab(args[22]);
                         m->add_property(args[0], args[1]);
                         m->add_property(args[2], args[3]);
@@ -1411,12 +1351,7 @@ save_cleanup:
                 {MatchableKeyword::esc_PROPERTYx12_MATCHABLE::grab(),
                     [&](){
                         if (args.size() < 25)
-                        {
-                            std::cout << "Error loading PROPERTYx12_MATCHABLE(), expected >= 25 args (got "
-                                      << args.size() << ")" << std::endl;
-                            ret = load__status::syntax_error::grab();
-                            return;
-                        }
+                            return miscounted(">= 25 args");
                         auto m = grab(args[24]);
                         m->add_property(args[0], args[1]);
                         m->add_property(args[2], args[3]);
@@ -1436,12 +1371,7 @@ save_cleanup:
                 {MatchableKeyword::esc_PROPERTYx13_MATCHABLE::grab(),
                     [&](){
                         if (args.size() < 27)
-                        {
-                            std::cout << "Error loading PROPERTYx13_MATCHABLE(), expected >= 27 args (got "
-                                      << args.size() << ")" << std::endl;
-                            ret = load__status::syntax_error::grab();
-                            return;
-                        }
+                            return miscounted(">= 27 args");
                         auto m = grab(args[26]);
                         m->add_property(args[0], args[1]);
                         m->add_property(args[2], args[3]);
@@ -1462,12 +1392,7 @@ save_cleanup:
                 {MatchableKeyword::esc_PROPERTYx14_MATCHABLE::grab(),
                     [&](){
                         if (args.size() < 29)
-                        {
-                            std::cout << "Error loading PROPERTYx14_MATCHABLE(), expected >= 29 args (got "
-                                      << args.size() << ")" << std::endl;
-                            ret = load__status::syntax_error::grab();
-                            return;
-                        }
+                            return miscounted(">= 29 args");
                         auto m = grab(args[28]);
                         m->add_property(args[0], args[1]);
                         m->add_property(args[2], args[3]);
@@ -1489,12 +1414,7 @@ save_cleanup:
                 {MatchableKeyword::esc_PROPERTYx15_MATCHABLE::grab(),
                     [&](){
                         if (args.size() < 31)
-                        {
-                            std::cout << "Error loading PROPERTYx15_MATCHABLE(), expected >= 31 args (got "
-                                      << args.size() << ")" << std::endl;
-                            ret = load__status::syntax_error::grab();
-                            return;
-                        }
+                            return miscounted(">= 31 args");
                         auto m = grab(args[30]);
                         m->add_property(args[0], args[1]);
                         m->add_property(args[2], args[3]);
@@ -1517,12 +1437,7 @@ save_cleanup:
                 {MatchableKeyword::esc_PROPERTYx16_MATCHABLE::grab(),
                     [&](){
                         if (args.size() < 33)
-                        {
-                            std::cout << "Error loading PROPERTYx16_MATCHABLE(), expected >= 33 args (got "
-                                      << args.size() << ")" << std::endl;
-                            ret = load__status::syntax_error::grab();
-                            return;
-                        }
+                            return miscounted(">= 33 args");
                         auto m = grab(args[32]);
                         m->add_property(args[0], args[1]);
                         m->add_property(args[2], args[3]);
@@ -1546,12 +1461,7 @@ save_cleanup:
                 {MatchableKeyword::esc_PROPERTYx17_MATCHABLE::grab(),
                     [&](){
                         if (args.size() < 35)
-                        {
-                            std::cout << "Error loading PROPERTYx17_MATCHABLE(), expected >= 35 args (got "
-                                      << args.size() << ")" << std::endl;
-                            ret = load__status::syntax_error::grab();
-                            return;
-                        }
+                            return miscounted(">= 35 args");
                         auto m = grab(args[34]);
                         m->add_property(args[0], args[1]);
                         m->add_property(args[2], args[3]);
@@ -1576,12 +1486,7 @@ save_cleanup:
                 {MatchableKeyword::esc_PROPERTYx18_MATCHABLE::grab(),
                     [&](){
                         if (args.size() < 37)
-                        {
-                            std::cout << "Error loading PROPERTYx18_MATCHABLE(), expected >= 37 args (got "
-                                      << args.size() << ")" << std::endl;
-                            ret = load__status::syntax_error::grab();
-                            return;
-                        }
+                            return miscounted(">= 37 args");
                         auto m = grab(args[36]);
                         m->add_property(args[0], args[1]);
                         m->add_property(args[2], args[3]);
@@ -1607,12 +1512,7 @@ save_cleanup:
                 {MatchableKeyword::esc_PROPERTYx19_MATCHABLE::grab(),
                     [&](){
                         if (args.size() < 39)
-                        {
-                            std::cout << "Error loading PROPERTYx19_MATCHABLE(), expected >= 39 args (got "
-                                      << args.size() << ")" << std::endl;
-                            ret = load__status::syntax_error::grab();
-                            return;
-                        }
+                            return miscounted(">= 39 args");
                         auto m = grab(args[38]);
                         m->add_property(args[0], args[1]);
                         m->add_property(args[2], args[3]);
@@ -1639,12 +1539,7 @@ save_cleanup:
                 {MatchableKeyword::esc_PROPERTYx20_MATCHABLE::grab(),
                     [&](){
                         if (args.size() < 41)
-                        {
-                            std::cout << "Error loading PROPERTYx20_MATCHABLE(), expected >= 41 args (got "
-                                      << args.size() << ")" << std::endl;
-                            ret = load__status::syntax_error::grab();
-                            return;
-                        }
+                            return miscounted(">= 41 args");
                         auto m = grab(args[40]);
                         m->add_property(args[0], args[1]);
                         m->add_property(args[2], args[3]);
@@ -1672,12 +1567,7 @@ save_cleanup:
                 {MatchableKeyword::esc_PROPERTYx21_MATCHABLE::grab(),
                     [&](){
                         if (args.size() < 43)
-                        {
-                            std::cout << "Error loading PROPERTYx21_MATCHABLE(), expected >= 21 args (got "
-                                      << args.size() << ")" << std::endl;
-                            ret = load__status::syntax_error::grab();
-                            return;
-                        }
+                            return miscounted(">= 43 args");
                         auto m = grab(args[42]);
                         m->add_property(args[0], args[1]);
                         m->add_property(args[2], args[3]);
@@ -1706,12 +1596,7 @@ save_cleanup:
                 {MatchableKeyword::esc_GROW_MATCHABLE::grab(),
                     [&](){
                         if (args.size() < 1)
-                        {
-                            std::cout << "Error loading GROW_MATCHABLE(), expected >= 1 arg (got "
-                                      << args.size() << ")" << std::endl;
-                            ret = load__status::syntax_error::grab();
-                            return;
-                        }
+                            return miscounted(">= 1 arg");
                         auto m = grab(args[0]);
                         declare(m, 1);
                     }},
@@ -1719,12 +1604,7 @@ save_cleanup:
                 {MatchableKeyword::esc_MATCHABLE_VARIANT_PROPERTY_VALUE::grab(),
                     [&](){
                         if (args.size() != 4)
-                        {
-                            std::cout << "Error loading SET_PROPERTY(), expected 4 args (got "
-                                      << args.size() << ")" << std::endl;
-                            ret = load__status::syntax_error::grab();
-                            return;
-                        }
+                            return miscounted("4 args");
                         auto m = grab(args[0]);
                         Matchable const * const named = named_by(*m, args[2], matchables);
                         m->set_property(args[1], args[2], value_read(named, args[3]));
@@ -1733,12 +1613,7 @@ save_cleanup:
                 {MatchableKeyword::esc_MATCHABLE_VARIANT_PROPERTY_VALUES::grab(),
                     [&](){
                         if (args.size() < 3)
-                        {
-                            std::cout << "Error loading SET_PROPERTY_VECT(), expected >= 3 args (got "
-                                      << args.size() << ")" << std::endl;
-                            ret = load__status::syntax_error::grab();
-                            return;
-                        }
+                            return miscounted(">= 3 args");
                         auto m = grab(args[0]);
                         Matchable const * const named = named_by(*m, args[2], matchables);
                         std::vector<std::string> property_values;
@@ -1752,20 +1627,15 @@ save_cleanup:
 load_end:
         fclose(f);
         if (has_empty_name(attributes, matchables))
-        {
-            std::cout << "Error loading: an attribute's key or a property's type or name is empty"
-                      << std::endl;
-            ret = load__status::syntax_error::grab();
-        }
+            refuse("an attribute's key or a property's type or name is empty");
         return ret;
     }
 
 
-    load__status::Type MatchableMaker::load_text(std::string const & text)
+    load__status::Type MatchableMaker::load_text(std::string const & text, std::string & error)
     {
         Matchable * m{nullptr};
         bool variants_started{false};
-        std::string error;
 
         // the line being read runs from begin to end, without the spaces it ends with, its first word to
         // the first space, and its value from after the spaces that follow the word
@@ -1922,8 +1792,8 @@ load_end:
                 {
                     if (text.compare(begin, end - begin, text_form_line) != 0)
                     {
-                        std::cout << "Error loading the text form: '" << text.substr(begin, end - begin)
-                                  << "' is not '" << text_form_line << "'" << std::endl;
+                        error = "line 1: '" + text.substr(begin, end - begin) + "' is not '" +
+                                text_form_line + "'";
                         return load__status::unsupported_version::grab();
                     }
                     continue;
@@ -1952,7 +1822,7 @@ load_end:
 
         if (!error.empty())
         {
-            std::cout << "Error loading the text form, line " << line_number << ": " << error << std::endl;
+            error = "line " + std::to_string(line_number) + ": " + error;
             return load__status::syntax_error::grab();
         }
         return load__status::success::grab();

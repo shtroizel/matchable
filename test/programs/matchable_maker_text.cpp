@@ -562,17 +562,13 @@ int main()
         TEST_EQ(ok, names(*mm.grab("A")), std::string{"esc_x\nesc_gaff_spc_sail\nesc_z\n"});
 
         spit(second, a + "w\ngaff\\ssail  n=3\n");
-        std::ostringstream printed;
-        std::streambuf * const to_cout = std::cout.rdbuf(printed.rdbuf());
-        auto const named_again = mm.load(second.string());
+        std::string said;
+        TEST_EQ(ok, mm.load(second.string(), said), syntax_error);
+        TEST_EQ(ok, said, std::string{"line 6: the variant gaff\\ssail, which the matchable already has"});
         mm.grab("A")->add_variant("esc_added");
         spit(second, a + "added\n");
-        auto const added_before = mm.load(second.string());
-        std::cout.rdbuf(to_cout);
-        TEST_EQ(ok, named_again, syntax_error);
-        TEST_EQ(ok, added_before, syntax_error);
-        std::string const said{"line 6: the variant gaff\\ssail, which the matchable already has"};
-        TEST_EQ(ok, printed.str().find(said) != std::string::npos, true);
+        TEST_EQ(ok, mm.load(second.string(), said), syntax_error);
+        TEST_EQ(ok, said, std::string{"line 5: the variant added, which the matchable already has"});
         std::string value;
         mm.grab("A")->get_property("esc_gaff_spc_sail", "n", value);
         TEST_EQ(ok, value, std::string{"2"});
@@ -581,15 +577,65 @@ int main()
         // keyword, the variant and the matchable
         std::filesystem::path const header = dir / "named_once_more.h";
         spit(header, "GROW_MATCHABLE(A, esc_v, esc_x)\n");
-        std::ostringstream printed_of_header;
-        std::cout.rdbuf(printed_of_header.rdbuf());
-        auto const grown_again = mm.load(header.string());
-        std::cout.rdbuf(to_cout);
-        TEST_EQ(ok, grown_again, syntax_error);
-        std::string const said_of_header{"GROW_MATCHABLE(): the variant esc_x, which A already has"};
-        TEST_EQ(ok, printed_of_header.str().find(said_of_header) != std::string::npos, true);
+        TEST_EQ(ok, mm.load(header.string(), said), syntax_error);
+        TEST_EQ(ok, said, std::string{"GROW_MATCHABLE(): the variant esc_x, which A already has"});
         mm.grab("A")->get_property("esc_x", "n", value);
         TEST_EQ(ok, value, std::string{"1"});
+    }
+
+    {
+        // load() gives the caller the reason a file doesn't load, the first reason of a header and the
+        // line of the text form, and an empty one for a file that loads; neither load() prints
+        std::filesystem::path const path = dir / "told";
+        std::string const start{"# matchable text 1\n"};
+        std::vector<std::pair<matchable::load__status::Type, std::string>> told;
+        std::ostringstream printed;
+        std::streambuf * const to_cout = std::cout.rdbuf(printed.rdbuf());
+        auto const tell =
+            [&](std::string const & text)
+            {
+                spit(path, text);
+                matchable::MatchableMaker mm;
+                std::string error{"an earlier reason"};
+                auto const status = mm.load(path.string(), error);
+                told.emplace_back(status, error);
+                TEST_EQ(ok, matchable::MatchableMaker{}.load(path.string()), status);
+            };
+        tell(start + "matchable A\n  property int n\nx  n=1\n");
+        tell("# matchable text 2\nmatchable A\n");
+        tell(start + "matchable A\n  property int n\nx\tn=1\n");
+        tell(start + "matchable A\n  property int n\nx  n\n");
+        tell("MATCHABLE_FWD(A, B)\n");
+        tell("MATCHABLE_FWD(A, B)\nMATCHABLE_SORTKEY(A)\n");
+        tell("PROPERTYx21_MATCHABLE(int, n, A)\n");
+        tell("MATCHABLE_VARIANT_PROPERTY_VALUE(A, x)\n");
+        tell("PROPERTYx1_MATCHABLE(, n, A)\n");
+        tell("MATCHABLE_ATTRIBUTE(dataset, \"tiny\")\n");
+        std::string missing{"an earlier reason"};
+        auto const opened = matchable::MatchableMaker{}.load((dir / "missing").string(), missing);
+        std::cout.rdbuf(to_cout);
+
+        auto const tells =
+            [&](size_t i, matchable::load__status::Type status, std::string const & error)
+            {
+                TEST_EQ(ok, told[i].first, status);
+                TEST_EQ(ok, told[i].second, error);
+            };
+        TEST_EQ(ok, told.size(), size_t{10});
+        tells(0, loaded, "");
+        tells(1, matchable::load__status::unsupported_version::grab(),
+              "line 1: '# matchable text 2' is not '# matchable text 1'");
+        tells(2, syntax_error, "line 4: a tab, which the text form writes as \\t");
+        tells(3, syntax_error, "line 4: a field without = or []=");
+        tells(4, syntax_error, "MATCHABLE_FWD(), expected 1 arg (got 2)");
+        tells(5, syntax_error, "MATCHABLE_FWD(), expected 1 arg (got 2)");
+        tells(6, syntax_error, "PROPERTYx21_MATCHABLE(), expected >= 43 args (got 3)");
+        tells(7, syntax_error, "MATCHABLE_VARIANT_PROPERTY_VALUE(), expected 4 args (got 2)");
+        tells(8, syntax_error, "an attribute's key or a property's type or name is empty");
+        tells(9, syntax_error, "MATCHABLE_ATTRIBUTE(), expected 2 string literals");
+        TEST_EQ(ok, opened, matchable::load__status::io_error::grab());
+        TEST_EQ(ok, missing, std::string{"can't open the file"});
+        TEST_EQ(ok, printed.str(), std::string{});
     }
 
     {
@@ -893,15 +939,18 @@ int main()
         TEST_EQ(ok, load_of(declarations + "sedan  paint[]=_spc_,deep red\n" + paints), syntax_error);
 
         // an error names its line, a declaration's as a variant's
-        std::ostringstream printed;
-        std::streambuf * const to_cout = std::cout.rdbuf(printed.rdbuf());
-        auto const declared = load_of(declarations + "  kind strings\n" + sedan + paints);
-        auto const linked = load_of(declarations + sedan + "coupe  paint=_spc_\n" + paints);
-        std::cout.rdbuf(to_cout);
-        TEST_EQ(ok, declared, syntax_error);
-        TEST_EQ(ok, linked, syntax_error);
-        TEST_EQ(ok, printed.str().find("line 5: a declaration other than") != std::string::npos, true);
-        TEST_EQ(ok, printed.str().find("line 6: a string that no variant") != std::string::npos, true);
+        auto const reason_of = [&](std::string const & text)
+        {
+            spit(path, text);
+            matchable::MatchableMaker maker;
+            std::string error;
+            TEST_EQ(ok, maker.load(path.string(), error), syntax_error);
+            return error;
+        };
+        TEST_EQ(ok, reason_of(declarations + "  kind strings\n" + sedan + paints),
+                std::string{"line 5: a declaration other than names, property or sortkey"});
+        TEST_EQ(ok, reason_of(declarations + sedan + "coupe  paint=_spc_\n" + paints),
+                std::string{"line 6: a string that no variant name gives back"});
     }
 
     std::filesystem::remove_all(dir);

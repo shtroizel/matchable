@@ -319,6 +319,11 @@ the other and back comes back byte for byte. An attribute's key and a property's
 at least one character: save_as() and save_as_text() return save__status::empty_name for an empty one, and
 load() takes a file that spells one as a syntax error.
 
+load() answers with its status alone. load(filename, error) also gives the reason a file doesn't load, with
+its line in the text form (`line 9: a tab, which the text form writes as \t`) and its macro in a header
+(`GROW_MATCHABLE(): the variant esc_x, which A already has`, the first reason where a header has several),
+and an empty reason for a file that loads.
+
 A value is a C++ expression, which a header takes as it is. A property of type X::Type, where X is a
 matchable of the same maker, takes the names of X's variants as its values, `red` for a property of type
 Color::Type: save_as() writes Color::red::grab(), the text form holds the name, and load() reads either

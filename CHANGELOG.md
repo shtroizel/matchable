@@ -35,12 +35,19 @@ Each release is tagged vX.Y.Z.
   or a property's type or name is empty, in either form) and load__status::unsupported_version
 - MATCHABLE_ATTRIBUTE(key, value) and MATCHABLE_NAMES_STRINGS(type), which declare nothing: save_as()
   writes them for MatchableMaker::attributes and Matchable::names_are_strings, and load() reads them back
+- MatchableMaker: load(filename, error) gives the reason a file doesn't load, with its line in the text
+  form and its macro in a header, and an empty reason for a file that loads. With the second overload,
+  passing &MatchableMaker::load by name takes a cast that picks one
 
 ### Changed
 - MatchableMaker: load() takes a header that declares a variant its matchable already has as a syntax
   error, whether the first one came from the same line, another line, another file read into the same
   maker or add_variant(), where it read the two as one variant with nothing said. add_variant() still
   passes over a name that is there
+- MatchableMaker: load() answers with its status alone, and load(filename, error) gives the reason, where
+  load() printed each error to standard output. A header's count errors name the macro as the header
+  spells it, MATCHABLE_VARIANT_PROPERTY_VALUE() where the print said SET_PROPERTY(), and
+  PROPERTYx21_MATCHABLE() expects 43 arguments, where the print said 21
 - MatchableMaker: the values of a property of type X::Type, X a matchable of the same maker, are names of
   X's variants, `red` where a caller gave the expression `Color::red::grab()`. save_as() writes the grab()
   call and load() reads it back as the name; the text form holds the name, or the string it escapes where
