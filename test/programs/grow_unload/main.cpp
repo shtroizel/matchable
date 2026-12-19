@@ -1,13 +1,12 @@
 // growth units loaded and unloaded at run time: each unit's variants appear while it is loaded and are gone
 // after, variants the program grew itself stay, and storage a unit built first outlives the unit
 #include <dlfcn.h>
-#include <unistd.h>
 
-#include <climits>
 #include <iostream>
 #include <string>
 
 #include "grown.h"
+#include "module_path.h"
 #include "test_ok.h"
 
 
@@ -19,17 +18,9 @@ MATCHABLE_VARIANT_PROPERTY_VALUE(Grown, kilo, id, 11)
 
 namespace
 {
-    // the units sit next to this program in the build tree and in ../modules once installed
     std::string unit_path(int version)
     {
-        char exe[PATH_MAX];
-        ssize_t const len = readlink("/proc/self/exe", exe, sizeof(exe) - 1);
-        std::string dir = len > 0 ? std::string(exe, len) : std::string("./x");
-        dir.erase(dir.rfind('/') + 1);
-        std::string const name = "libgrow_unload_unit_" + std::to_string(version) + ".so";
-        if (access((dir + name).c_str(), R_OK) == 0)
-            return dir + name;
-        return dir + "../modules/" + name;
+        return module_path("libgrow_unload_unit_" + std::to_string(version) + ".so");
     }
 
     void * load(test_ok & ok, int version)
