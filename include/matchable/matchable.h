@@ -51,6 +51,13 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #define MATCHABLE_VERSION_PATCH 0
 
 
+#if defined(_MSC_VER)
+#define MATCHABLE_NOINLINE __declspec(noinline)
+#else
+#define MATCHABLE_NOINLINE __attribute__((noinline))
+#endif
+
+
 
 namespace matchable
 {
@@ -605,12 +612,13 @@ namespace matchable
 
     // a T that is never destroyed, held in place so access costs nothing extra. Storage that growth units
     // share must outlive whichever code built it first: a unit that is unloaded runs the destructors of
-    // the statics it built
+    // the statics it built. T is built out of line, so the code that first uses one holds a call in place
+    // of T's constructor
     template<typename T>
     class Immortal
     {
     public:
-        Immortal() { new (&v) T(); }
+        MATCHABLE_NOINLINE Immortal() { new (&v) T(); }
         Immortal(Immortal const &) = delete;
         Immortal & operator=(Immortal const &) = delete;
         ~Immortal() {}
