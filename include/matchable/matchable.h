@@ -627,6 +627,19 @@ namespace matchable
         union { T v; };
     };
 
+
+    // the storage of a type's variants, in one object so that the first use of the type builds all of it
+    template<typename Type>
+    struct Registry
+    {
+        VariantNames names;
+        std::vector<Type> by_string;
+        std::vector<int> by_string_indexes;
+#ifndef MATCHABLE_OMIT_BY_INDEX
+        std::vector<Type> by_index;
+#endif
+    };
+
 } // namespace matchable
 
 
@@ -673,17 +686,16 @@ namespace matchable
         protected:                                                                                         \
             ~I##t() = default;                                                                             \
             /* each variant's by-string index, at its as_index() */                                        \
-            static std::vector<int> & by_string_indexes()                                                  \
-                { static auto v = new std::vector<int>; return *v; }                                       \
+            static std::vector<int> & by_string_indexes() { return registry().by_string_indexes; }         \
         private:                                                                                           \
             virtual void set_by_string_index(int index) = 0;                                               \
             virtual std::shared_ptr<I##t> clone() const = 0;                                               \
-            static std::vector<Type> & by_string()                                                         \
-                { names(); static ::matchable::Immortal<std::vector<Type>> v; return v.get(); }            \
+            static ::matchable::Registry<Type> & registry()                                                \
+                { static ::matchable::Immortal<::matchable::Registry<Type>> r; return r.get(); }           \
+            static std::vector<Type> & by_string() { return registry().by_string; }                        \
             /* true once any variant was unregistered, so as_index() values may have gaps */               \
             static bool & has_removed() { static bool r{false}; return r; }                                \
-            static ::matchable::VariantNames & names()                                                     \
-                { static ::matchable::Immortal<::matchable::VariantNames> n; return n.get(); }
+            static ::matchable::VariantNames & names() { return registry().names; }
 
 
 #ifdef MATCHABLE_OMIT_BY_INDEX
@@ -698,8 +710,7 @@ namespace matchable
             static std::vector<Type> const & variants() { return variants_by_index(); }                    \
             static std::vector<Type> const & variants_by_index() { return by_index(); }                    \
         private:                                                                                           \
-            static std::vector<Type> & by_index()                                                          \
-                { static ::matchable::Immortal<std::vector<Type>> v; return v.get(); }                     \
+            static std::vector<Type> & by_index() { return registry().by_index; }                          \
         };                                                                                                 \
     }
 #endif
