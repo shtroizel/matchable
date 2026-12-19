@@ -4,10 +4,15 @@ project(matchable VERSION 15.1.0)
 
 option(LIB_ONLY "Build library only (no tests/examples)" OFF)
 option(OMIT_BY_INDEX "Omit by index" OFF)
+option(DESTROY_STATICS "Destroy statics with the code that built them" OFF)
 option(SANITIZE "Build with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 
 if(OMIT_BY_INDEX)
     add_definitions(-DMATCHABLE_OMIT_BY_INDEX)
+endif()
+
+if(DESTROY_STATICS)
+    add_definitions(-DMATCHABLE_DESTROY_STATICS)
 endif()
 
 if(SANITIZE)
@@ -67,9 +72,27 @@ if(NOT LIB_ONLY)
     add_matchable_multi_tu_test(multi_tu_main_middle a.cpp plain.cpp main.cpp b.cpp)
     add_matchable_multi_tu_test(multi_tu_main_last plain.cpp a.cpp b.cpp main.cpp)
 
-    # units loaded and unloaded at run time, built with MATCHABLE_UNLOADABLE; the program exports its
-    # symbols so the units share its registry, and gcc needs -fno-gnu-unique for dlclose to unload a unit
+    # a unit whose matchables are its own, built with MATCHABLE_DESTROY_STATICS and loaded by a program that
+    # counts allocations; gcc needs -fno-gnu-unique for dlclose to unload it
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        add_executable(destroy_statics test/programs/destroy_statics/main.cpp)
+        target_include_directories(destroy_statics PRIVATE test/include)
+        target_link_libraries(destroy_statics PRIVATE ${CMAKE_DL_LIBS})
+        install(TARGETS destroy_statics RUNTIME DESTINATION share/matchable/test/programs)
+        add_library(destroy_statics_unit MODULE test/programs/destroy_statics/unit.cpp)
+        target_include_directories(destroy_statics_unit PRIVATE include)
+        target_compile_definitions(destroy_statics_unit PRIVATE MATCHABLE_DESTROY_STATICS)
+        if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+            target_compile_options(destroy_statics_unit PRIVATE -fno-gnu-unique)
+        endif()
+        add_dependencies(destroy_statics destroy_statics_unit)
+        install(TARGETS destroy_statics_unit LIBRARY DESTINATION share/matchable/test/modules)
+    endif()
+
+    # units loaded and unloaded at run time, built with MATCHABLE_UNLOADABLE; the program exports its
+    # symbols so the units share its registry, and gcc needs -fno-gnu-unique for dlclose to unload a unit.
+    # A unit's storage is the program's, so it is never built with MATCHABLE_DESTROY_STATICS
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT DESTROY_STATICS)
         add_executable(grow_unload test/programs/grow_unload/main.cpp)
         target_include_directories(grow_unload PRIVATE include test/include)
         # optimized, the program inlines property storage instead of exporting it, so a unit runs its own

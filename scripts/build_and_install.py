@@ -38,11 +38,14 @@ def usage():
     print('                                     - omit variants_by_index()')
     print('                                     - omit from_index()')
     print('                                     - omit lt_by_index()\n')
+    print('    -x  --destroy_statics        destroy statics with the code that built them')
+    print('                                   * adds definition MATCHABLE_DESTROY_STATICS')
+    print('                                   * leaves out grow_unload, whose units share storage\n')
 
 
 
 def build_and_install(use_clang, build_dir, install_dir, jobs, lib_only, run_tests, debug,
-                      alphabetical_only, sanitize):
+                      alphabetical_only, destroy_statics, sanitize):
     start_dir = os.getcwd()
 
     matchable_root = os.path.dirname(os.path.realpath(__file__)) + '/../'
@@ -91,6 +94,9 @@ def build_and_install(use_clang, build_dir, install_dir, jobs, lib_only, run_tes
     if alphabetical_only:
         cmake_cmd.append('-DOMIT_BY_INDEX=ON')
 
+    if destroy_statics:
+        cmake_cmd.append('-DDESTROY_STATICS=ON')
+
     if sanitize:
         cmake_cmd.append('-DSANITIZE=ON')
 
@@ -132,9 +138,9 @@ def build_and_install(use_clang, build_dir, install_dir, jobs, lib_only, run_tes
 
 def main():
     try:
-        opts, args = getopt.getopt(sys.argv[1:], 'hcb:i:j:ltdsa',
+        opts, args = getopt.getopt(sys.argv[1:], 'hcb:i:j:ltdsax',
                 ['help', 'clang', 'build_dir=', 'install_dir=', 'jobs=', 'lib_only', 'test', 'debug',
-                 'sanitize', 'alphabetical_only'])
+                 'sanitize', 'alphabetical_only', 'destroy_statics'])
     except getopt.GetoptError as err:
         print(err)
         usage()
@@ -149,6 +155,7 @@ def main():
     run_tests = False
     debug = False
     alphabetical_only = False
+    destroy_statics = False
     sanitize = False
 
     for o, a in opts:
@@ -173,11 +180,13 @@ def main():
             sanitize = True
         elif o in ('-a', '--alphabetical_only'):
             alphabetical_only = True
+        elif o in ('-x', '--destroy_statics'):
+            destroy_statics = True
         else:
             assert False, "unhandled option"
 
     build_and_install(use_clang, build_dir, install_dir, jobs, lib_only, run_tests, debug,
-                      alphabetical_only, sanitize)
+                      alphabetical_only, destroy_statics, sanitize)
 
     exit(0)
 

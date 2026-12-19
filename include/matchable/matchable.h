@@ -42,6 +42,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <new>
 #include <ostream>
 #include <string>
+#include <utility>
 #include <vector>
 
 
@@ -613,15 +614,22 @@ namespace matchable
     // a T that is never destroyed, held in place so access costs nothing extra. Storage that growth units
     // share must outlive whichever code built it first: a unit that is unloaded runs the destructors of
     // the statics it built. T is built out of line, so the code that first uses one holds a call in place
-    // of T's constructor
+    // of T's constructor. With MATCHABLE_DESTROY_STATICS, for code whose matchables no other code shares,
+    // T is destroyed with the code that built it
     template<typename T>
     class Immortal
     {
     public:
         MATCHABLE_NOINLINE Immortal() { new (&v) T(); }
+        template<typename A>
+        MATCHABLE_NOINLINE explicit Immortal(A && a) { new (&v) T(std::forward<A>(a)); }
         Immortal(Immortal const &) = delete;
         Immortal & operator=(Immortal const &) = delete;
+#ifdef MATCHABLE_DESTROY_STATICS
+        ~Immortal() { v.~T(); }
+#else
         ~Immortal() {}
+#endif
         T & get() { return v; }
     private:
         union { T v; };
@@ -742,13 +750,13 @@ namespace matchable
             MatchableType & operator=(MatchableType &&) = default;                                         \
             std::string const & as_string() const                                                          \
             {                                                                                              \
-                static std::string const * nil_str = new std::string{"nil"};                               \
-                return nullptr == t ? *nil_str : t->as_string();                                           \
+                static ::matchable::Immortal<std::string> nil_str{"nil"};                                  \
+                return nullptr == t ? nil_str.get() : t->as_string();                                      \
             }                                                                                              \
             std::string as_identifier_string() const                                                       \
             {                                                                                              \
-                static std::string const * nil_str = new std::string{"nil"};                               \
-                return nullptr == t ? *nil_str : t->as_identifier_string();                                \
+                static ::matchable::Immortal<std::string> nil_str{"nil"};                                  \
+                return nullptr == t ? nil_str.get() : t->as_identifier_string();                           \
             }                                                                                              \
             int as_by_string_index() const { return nullptr == t ? -1 : t->as_by_string_index(); }         \
             int as_index() const { return nullptr == t ? -1 : t->as_index(); }                             \
@@ -822,6 +830,11 @@ namespace matchable
             bool operator<(MatchableType const & m) const { return as_index() < m.as_index(); }            \
         };                                                                                                 \
     }
+#endif
+
+
+#if defined(MATCHABLE_UNLOADABLE) && defined(MATCHABLE_DESTROY_STATICS)
+#error "MATCHABLE_UNLOADABLE code grows shared storage: build it without MATCHABLE_DESTROY_STATICS"
 #endif
 
 
@@ -2190,7 +2203,7 @@ namespace matchable
 
         inline std::vector<std::pair<std::string, std::string>> const & code_symbol_pairs()
         {
-            static auto const * csp = new std::vector<std::pair<std::string, std::string>>(
+            static Immortal<std::vector<std::pair<std::string, std::string>>> csp(
                 [](){
                     std::vector<std::pair<std::string, std::string>> csp_init;
                     csp_init.push_back(std::make_pair("_spc_", " "));
@@ -2232,7 +2245,7 @@ namespace matchable
                             std::string(1, (char) byte)));
                     return csp_init;
                 }());
-            return *csp;
+            return csp.get();
         }
 
         inline std::string unescape(std::string const & esc)
@@ -2307,7 +2320,7 @@ namespace matchable
                 return str;
 
             static int const offset{32};
-            static auto const * escapables = new std::array<std::string, 256 - offset>(
+            static Immortal<std::array<std::string, 256 - offset>> escapables(
                 [&](){
                     std::array<std::string, 256 - offset> e;
 
@@ -2354,7 +2367,7 @@ namespace matchable
 
             int const ch = (unsigned char) str[0];
             if (ch >= offset && ch != 127)
-                return (*escapables)[ch - offset];
+                return escapables.get()[ch - offset];
 
             return str;
         }

@@ -38,6 +38,11 @@ Each release is tagged vX.Y.Z.
 - MatchableMaker: load(filename, error) gives the reason a file doesn't load, with its line in the text
   form and its macro in a header, and an empty reason for a file that loads. With the second overload,
   passing &MatchableMaker::load by name takes a cast that picks one
+- MATCHABLE_DESTROY_STATICS: code compiled with it destroys the storage its matchables keep (variants,
+  names, property values, observers, nil values and the escapable tables) with its other static objects,
+  when it is unloaded or the program exits, so code that is loaded and unloaded again and again gives back
+  what it allocated. It is for code whose matchables no other code shares, and the build stops if
+  MATCHABLE_UNLOADABLE is defined too. Without it the storage is never destroyed, as before
 
 ### Changed
 - MatchableMaker: load() takes a header that declares a variant its matchable already has as a syntax

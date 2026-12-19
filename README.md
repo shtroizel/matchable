@@ -260,6 +260,24 @@ program exits.<br/>
 
 Example: test/programs/grow_unload/
 
+#### Destroying statics with the code that built them
+The storage a type keeps (its variants, names, property values, observers and nil values) and the escapable
+tables are never destroyed, so storage that growth units share outlives the code that built it. Code whose
+matchables are its own can give that storage back: compile it with MATCHABLE_DESTROY_STATICS defined, and
+the storage is destroyed with the code's other static objects, when the code is unloaded or the program
+exits. Code loaded and unloaded again and again then gives back what it allocated each time.<br/>
+* define it in every translation unit of that code
+* keep the code's storage its own: hide its symbols (with a version script or `-fvisibility=hidden`), or
+  load it with RTLD_LOCAL into a program that exports none. The escapable tables have the same names in
+  all code that uses matchable. With GCC, compile the code with `-fno-gnu-unique` so dlclose unloads it
+* build code that grows another's types with MATCHABLE_UNLOADABLE alone: matchable.h stops the build when
+  both are defined
+* when a static object's destructor uses a type, use the type the same way in its constructor (a lookup
+  for lookups, a property for that property), so the storage is built before the object and destroyed
+  after it
+
+Example: test/programs/destroy_statics/
+
 ## Macros for setting properties at link-time
 
 #### MATCHABLE_VARIANT_PROPERTY_VALUE(type, variant, property_name, property_value)
