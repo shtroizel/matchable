@@ -593,7 +593,7 @@ namespace matchable
         virtual int as_by_string_index() const = 0;
         virtual int as_index() const = 0;
     protected:
-        // shared_ptr destroys variants as what they are, never through this base
+        // variants are destroyed as what they are, never through this base
         ~Variant() = default;
     };
 
@@ -697,7 +697,6 @@ namespace matchable
             static std::vector<int> & by_string_indexes() { return registry().by_string_indexes; }         \
         private:                                                                                           \
             virtual void set_by_string_index(int index) = 0;                                               \
-            virtual std::shared_ptr<I##t> clone() const = 0;                                               \
             static ::matchable::Registry<Type> & registry()                                                \
                 { static ::matchable::Immortal<::matchable::Registry<Type>> r; return r.get(); }           \
             static std::vector<Type> & by_string() { return registry().by_string; }                        \
@@ -737,17 +736,20 @@ namespace matchable
             using MatchParamWithFlowControl =                                                              \
                     ::matchable::MatchBox<MatchableType, std::function<void(matchable::FlowControl &)>>;   \
             MatchableType() = default;                                                                     \
-            ~MatchableType() = default;                                                                    \
-            MatchableType(std::shared_ptr<T> m) : t{m} {}                                                  \
-            MatchableType(MatchableType const & o) : t{nullptr == o.t ? nullptr : o.t->clone()} {}         \
-            MatchableType(MatchableType &&) = default;                                                     \
-            MatchableType & operator=(MatchableType const & other)                                         \
+            explicit MatchableType(T * m) : t{m} {}                                                        \
+            MatchableType(MatchableType const &) = default;                                                \
+            /* a moved-from Type is nil */                                                                 \
+            MatchableType(MatchableType && o) noexcept : t{o.t} { o.t = nullptr; }                         \
+            MatchableType & operator=(MatchableType const &) = default;                                    \
+            MatchableType & operator=(MatchableType && o) noexcept                                         \
             {                                                                                              \
-                if (this != &other)                                                                        \
-                    t = nullptr == other.t ? nullptr : other.t->clone();                                   \
+                if (this != &o)                                                                            \
+                {                                                                                          \
+                    t = o.t;                                                                               \
+                    o.t = nullptr;                                                                         \
+                }                                                                                          \
                 return *this;                                                                              \
             }                                                                                              \
-            MatchableType & operator=(MatchableType &&) = default;                                         \
             std::string const & as_string() const                                                          \
             {                                                                                              \
                 static ::matchable::Immortal<std::string> nil_str{"nil"};                                  \
@@ -813,7 +815,8 @@ namespace matchable
             }                                                                                              \
             void set_by_string_index(int index) { if (nullptr != t) t->set_by_string_index(index); }       \
         private:                                                                                           \
-            std::shared_ptr<T> t;
+            /* the variant's one instance, a static that no Type owns */                                   \
+            T * t{nullptr};
 
 
 #ifdef MATCHABLE_OMIT_BY_INDEX
@@ -1084,13 +1087,11 @@ namespace matchable
                     by_string_indexes().resize(i + 1, -1);                                                 \
                 by_string_indexes()[i] = by_string_index;                                                  \
             }                                                                                              \
-            static Type grab() { return Type(create()); }                                                  \
+            static Type grab() { static v i; return Type(&i); }                                            \
             int as_index() const override { return *m_index(); }                                           \
             static int * m_index() { static int i{-1}; return &i; }                                        \
             static bool & registered() { static bool r{false}; return r; }                                 \
-        private:                                                                                           \
-            std::shared_ptr<I##t> clone() const  override { return create(); }                             \
-            static std::shared_ptr<v> create() { return std::make_shared<v>(); }
+        private:
 
 
 #ifdef MATCHABLE_OMIT_BY_INDEX
@@ -1407,42 +1408,42 @@ namespace matchable
         std::vector<pt> const & as_##p##_vect() const { return p##_vect_mb().at_index(as_index()); }       \
         std::vector<pt> & as_mutable_##p##_vect() { return p##_vect_mb().mut_at_index(as_index()); }       \
         void set_##p##_vect(std::vector<pt> const & v)                                                     \
-            { auto c = Type(clone()); p##_vect_mb().set(c, v);                                             \
+            { auto c = Type(this); p##_vect_mb().set(c, v);                                                \
               matchable::call_observers(p##_vect_obs_mb(), c); }                                           \
                                                                                                            \
         /* single property */                                                                              \
         pt const & as_##p() const { return p##_mb().at_index(as_index()); }                                \
         pt & as_mutable_##p() { return p##_mb().mut_at_index(as_index()); }                                \
         void set_##p(pt const & s)                                                                         \
-            { auto c = Type(clone()); p##_mb().set(c, s); matchable::call_observers(p##_obs_mb(), c); }    \
+            { auto c = Type(this); p##_mb().set(c, s); matchable::call_observers(p##_obs_mb(), c); }       \
                                                                                                            \
         /* observers */                                                                                    \
         void add_##p##_vect_observer(std::string const & id, std::function<void ()> f)                     \
-            { p##_vect_obs_mb().mut_at(Type(clone()))[id] = std::make_shared<std::function<void ()>>(f); } \
+            { p##_vect_obs_mb().mut_at(Type(this))[id] = std::make_shared<std::function<void ()>>(f); }    \
         void add_##p##_observer(std::string const & id, std::function<void ()> f)                          \
-            { p##_obs_mb().mut_at(Type(clone()))[id] = std::make_shared<std::function<void ()>>(f); }      \
+            { p##_obs_mb().mut_at(Type(this))[id] = std::make_shared<std::function<void ()>>(f); }         \
         void del_##p##_vect_observer(std::string const & id)                                               \
         {                                                                                                  \
-            auto c = Type(clone());                                                                        \
+            auto c = Type(this);                                                                           \
             auto it = p##_vect_obs_mb().mut_at(c).find(id);                                                \
             if (it != p##_vect_obs_mb().mut_at(c).end())                                                   \
-                p##_vect_obs_mb().mut_at(Type(clone())).erase(it);                                         \
+                p##_vect_obs_mb().mut_at(Type(this)).erase(it);                                            \
         }                                                                                                  \
         void del_##p##_observer(std::string const & id)                                                    \
         {                                                                                                  \
-            auto c = Type(clone());                                                                        \
+            auto c = Type(this);                                                                           \
             auto it = p##_obs_mb().mut_at(c).find(id);                                                     \
             if (it != p##_obs_mb().mut_at(c).end())                                                        \
                 p##_obs_mb().mut_at(c).erase(it);                                                          \
         }                                                                                                  \
         void call_##p##_vect_observers()                                                                   \
         {                                                                                                  \
-            auto c = Type(clone());                                                                        \
+            auto c = Type(this);                                                                           \
             matchable::call_observers(p##_vect_obs_mb(), c);                                               \
         }                                                                                                  \
         void call_##p##_observers()                                                                        \
         {                                                                                                  \
-            auto c = Type(clone());                                                                        \
+            auto c = Type(this);                                                                           \
             matchable::call_observers(p##_obs_mb(), c);                                                    \
         }                                                                                                  \
                                                                                                            \

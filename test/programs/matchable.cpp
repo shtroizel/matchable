@@ -57,6 +57,11 @@ int main()
     TEST_EQ(ok, time_unit, TimeUnit::Minutes::grab());
     TEST_EQ(ok, another_time_unit, TimeUnit::nil);
 
+    // move assignment to itself keeps the variant
+    TimeUnit::Type & same = time_unit;
+    time_unit = std::move(same);
+    TEST_EQ(ok, time_unit, TimeUnit::Minutes::grab());
+
     // compare operators
     another_time_unit = TimeUnit::Seconds::grab();
 #ifndef MATCHABLE_OMIT_BY_INDEX
