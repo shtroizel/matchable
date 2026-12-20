@@ -83,6 +83,10 @@ Each release is tagged vX.Y.Z.
 ### Removed
 - matchable::str_lt_str(). Compare names with std::string's operator< instead
 
+### Fixed
+- A property of type bool and a MatchBox<M, bool> compile. A MatchBox kept its values in a std::vector<T>,
+  and a std::vector<bool> has no bool to refer to, so a MatchBox of bool now keeps each in a byte of its own
+
 ## [15.1.0] - 2026-11-20
 
 ### Added

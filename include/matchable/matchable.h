@@ -62,6 +62,26 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 namespace matchable
 {
+    namespace detail
+    {
+        // std::vector<bool> packs its bools into bits and has no bool to refer to, so a MatchBox of bool
+        // keeps each in a byte that converts to the bool it holds
+        struct Bool
+        {
+            Bool(bool b) : b{b} {}
+            operator bool &() { return b; }
+            operator bool const &() const { return b; }
+            bool b;
+        };
+
+        template<typename T>
+        struct MatchBoxElement { using type = T; };
+
+        template<>
+        struct MatchBoxElement<bool> { using type = Bool; };
+    }
+
+
     // Associative array for matchables
     template<typename M, typename T>
     class MatchBox
@@ -88,7 +108,7 @@ namespace matchable
         T nil_target;
         bool nil_target_init_flag;
         T default_t;
-        std::vector<T> targets;
+        std::vector<typename detail::MatchBoxElement<T>::type> targets;
         std::vector<bool> init_flags;
     };
 
@@ -137,7 +157,7 @@ namespace matchable
             return nil_target;
 
         size_t index = static_cast<size_t>(match.as_index());
-        return index < targets.size() ? targets[index] : default_t;
+        return index < targets.size() ? static_cast<T const &>(targets[index]) : default_t;
     }
 
 
@@ -148,7 +168,7 @@ namespace matchable
             return nil_target;
 
         size_t i = static_cast<size_t>(index);
-        return i < targets.size() ? targets[i] : default_t;
+        return i < targets.size() ? static_cast<T const &>(targets[i]) : default_t;
     }
 
 
