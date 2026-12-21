@@ -66,9 +66,9 @@ namespace matchable
     {
         // std::vector<bool> packs its bools into bits and has no bool to refer to, so a MatchBox of bool
         // keeps each in a byte that converts to the bool it holds
-        struct Bool
+        struct ByteBool
         {
-            Bool(bool b) : b{b} {}
+            ByteBool(bool b) : b{b} {}
             operator bool &() { return b; }
             operator bool const &() const { return b; }
             bool b;
@@ -78,7 +78,7 @@ namespace matchable
         struct MatchBoxElement { using type = T; };
 
         template<>
-        struct MatchBoxElement<bool> { using type = Bool; };
+        struct MatchBoxElement<bool> { using type = ByteBool; };
     }
 
 
