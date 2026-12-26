@@ -88,6 +88,9 @@ Each release is tagged vX.Y.Z.
   and a std::vector<bool> has no bool to refer to, so a MatchBox of bool now keeps each in a byte of its own
 - The tests build with libc++. Each test had the build folder on its include path, where the test program
   `version` is linked, and libc++'s headers include `<version>`
+- The test destroy_statics counts its unit's allocations when the unit has a C++ library of its own
+  linked in, as a build with a static libc++ gives it. The program exports its symbols, so the unit
+  calls the operator new the program counts with
 
 ## [15.1.0] - 2026-11-20
 

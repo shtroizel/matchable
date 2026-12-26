@@ -71,10 +71,12 @@ if(NOT LIB_ONLY)
     add_matchable_multi_tu_test(multi_tu_main_last plain.cpp a.cpp b.cpp main.cpp)
 
     # a unit whose matchables are its own, built with MATCHABLE_DESTROY_STATICS and loaded by a program that
-    # counts allocations; gcc needs -fno-gnu-unique for dlclose to unload it
+    # counts allocations; the program exports its symbols so a unit with a C++ library of its own linked in
+    # calls the program's operator new, and gcc needs -fno-gnu-unique for dlclose to unload the unit
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         add_executable(destroy_statics test/programs/destroy_statics/main.cpp)
         target_include_directories(destroy_statics PRIVATE test/include)
+        set_target_properties(destroy_statics PROPERTIES ENABLE_EXPORTS ON)
         target_link_libraries(destroy_statics PRIVATE ${CMAKE_DL_LIBS})
         install(TARGETS destroy_statics RUNTIME DESTINATION share/matchable/test/programs)
         add_library(destroy_statics_unit MODULE test/programs/destroy_statics/unit.cpp)
