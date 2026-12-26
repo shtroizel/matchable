@@ -86,6 +86,8 @@ Each release is tagged vX.Y.Z.
 ### Fixed
 - A property of type bool and a MatchBox<M, bool> compile. A MatchBox kept its values in a std::vector<T>,
   and a std::vector<bool> has no bool to refer to, so a MatchBox of bool now keeps each in a byte of its own
+- The tests build with libc++. Each test had the build folder on its include path, where the test program
+  `version` is linked, and libc++'s headers include `<version>`
 
 ## [15.1.0] - 2026-11-20
 
