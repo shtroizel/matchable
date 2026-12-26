@@ -6,6 +6,7 @@
 #include <random>
 #include <sstream>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "matchable/MatchableMaker.h"
@@ -30,19 +31,36 @@ static std::string name_of(int i)
 
 
 
+// The seconds one pass over the names takes on this machine in this build: each name goes into a hash table
+// and is found there again
+static double pass_seconds(int count)
+{
+    auto const start = std::chrono::steady_clock::now();
+    std::unordered_map<std::string, int> positions;
+    for (int i = 0; i < count; ++i)
+        positions[name_of(i)] = i;
+    int found{0};
+    for (int i = 0; i < count; ++i)
+        found += (int) positions.count(name_of(i));
+    std::chrono::duration<double> const seconds = std::chrono::steady_clock::now() - start;
+    return found == count ? seconds.count() : 0.0;
+}
+
+
+
 // Builds, checks, saves and loads one matchable of many variants in both forms. Each step is linear with a
-// word index, and a search through every variant per name makes each one quadratic
+// word index, and a search through every variant per name makes each one quadratic. The run is given the
+// time of 1,000 passes over the names, so its limit follows the machine and the build: it takes about a
+// tenth of that at most, and one quadratic step takes more than all of it
 int main()
 {
     test_ok ok;
 
     int const count{100000};
-#ifdef MATCHABLE_TEST_SANITIZED
-    // the sanitizers slow every step several times over, and a quadratic step still takes minutes
-    double const limit_seconds{60.0};
-#else
-    double const limit_seconds{10.0};
-#endif
+    double const pass{pass_seconds(count)};
+    double const limit_seconds{1000 * pass};
+    std::cout << "a pass over the names takes " << pass << " s, so the limit is " << limit_seconds << " s"
+              << std::endl;
     auto const start = std::chrono::steady_clock::now();
     auto const within_limit = [&](char const * step)
     {

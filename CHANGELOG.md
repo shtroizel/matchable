@@ -91,6 +91,9 @@ Each release is tagged vX.Y.Z.
 - The test destroy_statics counts its unit's allocations when the unit has a C++ library of its own
   linked in, as a build with a static libc++ gives it. The program exports its symbols, so the unit
   calls the operator new the program counts with
+- The test matchable_maker_scale passes on a slow or busy machine and in an unoptimized build. Its limit
+  was a number of seconds. It now times one pass over its names first, each put into a hash table and
+  found again, and gives its run 1,000 such passes, so the limit follows the machine and the build
 
 ## [15.1.0] - 2026-11-20
 
