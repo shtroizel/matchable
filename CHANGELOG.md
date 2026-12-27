@@ -50,7 +50,10 @@ Each release is tagged vX.Y.Z.
 - grab() and copying or assigning a Type allocate nothing. Each variant has one instance, a static that
   grab() holds, and a Type points to it, where grab() and each copy made a new one through
   std::shared_ptr. A Type is one pointer, and a moved-from Type is nil as before. The constructor that
-  took a std::shared_ptr takes that pointer, `explicit MatchableType(T *)`
+  took a std::shared_ptr takes that pointer, `explicit MatchableType(T *)`. A Type's destructor is
+  trivial now, so a compiler reports a Type that is copied and never used, a loop variable among them
+  (-Wunused-but-set-variable with GCC, -Wunused-variable with Clang), where it said nothing before. A
+  build with -Werror stops at such a line
 - MatchableMaker: load() takes a header that declares a variant its matchable already has as a syntax
   error, whether the first one came from the same line, another line, another file read into the same
   maker or add_variant(), where it read the two as one variant with nothing said. add_variant() still
