@@ -74,8 +74,7 @@ Each release is tagged vX.Y.Z.
   order, instead of putting symbols and digits before letters and comparing char values. It is now the
   same on every platform; before, names with bytes above 127 sorted differently where char is unsigned.
   Without MATCHABLE_OMIT_BY_INDEX, variants() and operator< keep declaration order
-- Variant destructors are trivial and protected instead of virtual, and variant classes are final.
-  Variants are still destroyed through shared_ptr
+- Variant destructors are trivial and protected instead of virtual, and variant classes are final
 - escapable::unescape_all() goes over the string once to find the codes it holds and replaces only those,
   where it searched the string for each of the 160 codes. Its results are the same. Each variant calls
   it for its first as_string(), and MatchableMaker for each name it reads as a string
