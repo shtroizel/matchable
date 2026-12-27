@@ -8,6 +8,8 @@ Each release is tagged vX.Y.Z.
 
 ## [Unreleased]
 
+## [16.0.0] - 2026-12-26
+
 ### Added
 - matchable::Variant, a base of every type's variants with as_string(), as_by_string_index() and
   as_index()
